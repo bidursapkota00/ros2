@@ -1,4 +1,8 @@
-# ROS 2 Jazzy Guide: Introduction, Installation & Verification
+# ROS 2 Guide
+
+![Bidur Sapkota](https://www.bidursapkota.com.np/images/gravatar.webp "Bidur Sapkota - Developer")&nbsp;[Bidur Sapkota](https://www.bidursapkota.com.np/)
+
+![ROS 2 Guide by Bidur Sapkota](images/ros-1200.webp "ROS 2 Guide - Blog by Bidur Sapkota")
 
 ## Table of Contents
 
