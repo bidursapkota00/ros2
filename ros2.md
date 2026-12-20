@@ -1255,7 +1255,7 @@ ros2 run my_cpp_pkg cpp_node
 
 ### 2. List Running Nodes (`ros2 node list`)
 
-Open a split-pane terminal (e.g., **Terminator**) to run nodes alongside inspection commands. First check `ros2 node list` with nothing running:
+Open a split-pane terminal (e.g., Terminator) to run nodes alongside inspection commands. First check `ros2 node list` with nothing running:
 
 ```bash
 ros2 node list
@@ -1462,7 +1462,7 @@ ros2 run my_py_pkg py_node
 [INFO] [1700000001.123456789] [py_test]: Hello 0
 ```
 
-3. Stop the node (`Ctrl + C`), make a small edit to `my_first_node.py` (e.g., change `"Hello "` to `"Hello there "` and save), then re-run **without** running `colcon build`:
+3. Stop the node (`Ctrl + C`), make a small edit to `my_first_node.py` (e.g., change `"Hello "` to `"Hello there "` and save), then re-run without running `colcon build`:
 
 #### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
 
@@ -1483,7 +1483,7 @@ ros2 run my_py_pkg py_node
 [INFO] [1700000011.123456789] [py_test]: Hello there 0
 ```
 
-> - `--symlink-install` only works for **Python** code (C++ always requires recompilation) and only after a node has been registered and built at least once.
+> - `--symlink-install` only works for Python code (C++ always requires recompilation) and only after a node has been registered and built at least once.
 > - Use `--symlink-install` only during active development—build normally without it for production deployments, or if you encounter unexpected import/caching issues.
 
 _(Revert `my_first_node.py` back to `"Hello "` when done testing.)_
@@ -1492,7 +1492,7 @@ _(Revert `my_first_node.py` back to `"Hello "` when done testing.)_
 
 ## Visualizing the Node Graph with `rqt_graph`
 
-**`rqt`** is ROS 2's GUI introspection suite (launch `rqt` and open **Plugins → Introspection → Node Graph**), or launch the node graph directly with `rqt_graph`.
+**`rqt`** is ROS 2's GUI introspection suite (launch `rqt` and open Plugins → Introspection → Node Graph), or launch the node graph directly with `rqt_graph`.
 
 ### 1. Launch `rqt_graph` & Add Nodes Incrementally
 
@@ -1624,4 +1624,4 @@ ros2 run turtlesim turtle_teleop_key
 rqt_graph
 ```
 
-Press arrow keys in **Terminal 4** to verify the turtle moves in the `/donatello` window, then click **Refresh** in `rqt_graph` (with **Nodes only** selected). Your layout order may vary slightly, but all four nodes and the `/teleop_turtle` → `/donatello` connections (`/turtle1/cmd_vel` and rotation action feedback/status) will match the target graph.
+Press arrow keys in Terminal 4 to verify the turtle moves in the `/donatello` window, then click Refresh in `rqt_graph` (with Nodes only selected). Your layout order may vary slightly, but all four nodes and the `/teleop_turtle` → `/donatello` connections (`/turtle1/cmd_vel` and rotation action feedback/status) will match the target graph.
