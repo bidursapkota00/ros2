@@ -21,6 +21,12 @@
 13. [Create & Run a C++ Node](#create--run-a-c-node)
 14. [ROS 2 Client Libraries (rcl, rclcpp, rclpy)](#ros-2-client-libraries-rcl-rclcpp-rclpy)
 15. [OOP Node Templates (Python & C++)](#oop-node-templates-python--c)
+16. [Introspecting Nodes with ROS 2 CLI](#introspecting-nodes-with-ros-2-cli)
+17. [Renaming Nodes at Runtime (Remapping)](#renaming-nodes-at-runtime-remapping)
+18. [Colcon Build Options & Symlink Install](#colcon-build-options--symlink-install)
+19. [Visualizing the Node Graph with rqt_graph](#visualizing-the-node-graph-with-rqt_graph)
+20. [Experimenting with turtlesim](#experimenting-with-turtlesim)
+21. [Activity: Multi-Node Graph with Remapping](#activity-multi-node-graph-with-remapping)
 
 ---
 
@@ -1213,3 +1219,409 @@ int main(int argc, char **argv)
     return 0;
 }
 ```
+
+---
+
+## Introspecting Nodes with ROS 2 CLI
+
+Once your nodes are built and installed in `~/ros2_ws/install`, the `ros2` CLI lets you launch executables and inspect active nodes at runtime.
+
+### 1. Verify Environment Sourcing & Autocompletion
+
+Confirm `~/.bashrc` sources both the global ROS 2 installation and your workspace (in that order):
+
+```bash
+cat ~/.bashrc
+```
+
+**Expected output (last two lines):**
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ~/ros2_ws/install/setup.bash
+```
+
+Type `ros2 ` and press `Tab` twice to list available subcommands (`run`, `node`, `pkg`, `topic`, etc.). You can also append `-h` to any command for usage details (e.g., `ros2 run -h` or `ros2 node -h`).
+
+Run a built-in node or your custom Python/C++ nodes using `ros2 run <package_name> <executable_name>` (use `Tab` twice to autocomplete executable names):
+
+```bash
+ros2 run demo_nodes_cpp talker
+ros2 run my_py_pkg py_node
+ros2 run my_cpp_pkg cpp_node
+```
+
+> If `ros2 run my_py_pkg py_node` fails with `Package 'my_py_pkg' not found`, your terminal has not sourced `~/ros2_ws/install/setup.bash`. Either add it to `~/.bashrc` (and open a new terminal) or run `source ~/ros2_ws/install/setup.bash` after building new packages.
+
+### 2. List Running Nodes (`ros2 node list`)
+
+Open a split-pane terminal (e.g., **Terminator**) to run nodes alongside inspection commands. First check `ros2 node list` with nothing running:
+
+```bash
+ros2 node list
+```
+
+**Expected output (no active nodes):**
+
+```text
+
+```
+
+In **Terminal 1**, start the Python node:
+
+```bash
+ros2 run my_py_pkg py_node
+```
+
+In **Terminal 2**, list active nodes again:
+
+```bash
+ros2 node list
+```
+
+**Expected output:**
+
+```text
+/py_test
+```
+
+In **Terminal 3**, start the C++ node, then run `ros2 node list` in **Terminal 2**:
+
+```bash
+# Terminal 3
+ros2 run my_cpp_pkg cpp_node
+```
+
+```bash
+# Terminal 2
+ros2 node list
+```
+
+**Expected output:**
+
+```text
+/cpp_test
+/py_test
+```
+
+### 3. Inspect a Node (`ros2 node info`)
+
+Pass a node name (including its leading `/`) to `ros2 node info` to inspect its publishers, subscribers, services, and actions:
+
+```bash
+ros2 node info /cpp_test
+```
+
+**Expected output:**
+
+```text
+/cpp_test
+  Subscribers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+  Publishers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /rosout: rcl_interfaces/msg/Log
+  Service Servers:
+    /cpp_test/describe_parameters: rcl_interfaces/srv/DescribeParameters
+    /cpp_test/get_parameter_types: rcl_interfaces/srv/GetParameterTypes
+    /cpp_test/get_parameters: rcl_interfaces/srv/GetParameters
+    /cpp_test/get_type_description: type_description_interfaces/srv/GetTypeDescription
+    /cpp_test/list_parameters: rcl_interfaces/srv/ListParameters
+    /cpp_test/set_parameters: rcl_interfaces/srv/SetParameters
+    /cpp_test/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically
+  Service Clients:
+
+  Action Servers:
+
+  Action Clients:
+```
+
+Every ROS 2 node automatically exposes default logging (`/rosout`) and parameter management services. Press `Ctrl + C` to stop both running nodes before moving on.
+
+---
+
+## Renaming Nodes at Runtime (Remapping)
+
+If you need multiple instances of the same executable (for example, five instances of a `temperature_sensor` node), each running node must have a unique name.
+
+### 1. Observe Duplicate Node Name Warnings
+
+Launch `py_node` in two terminals at the same time:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg py_node
+
+# Terminal 2
+ros2 run my_py_pkg py_node
+```
+
+Check the graph in **Terminal 3**:
+
+```bash
+ros2 node list
+```
+
+**Expected output:**
+
+```text
+WARNING: Be aware that there are nodes in the graph that share an exact name, which can have unintended side effects.
+/py_test
+/py_test
+```
+
+### 2. Remap the Node Name with `--ros-args -r`
+
+Use `--ros-args` (only once per command) followed by `-r` (short for `--remap`) and `__node:=<new_name>` to override the node name at runtime without editing or recompiling code:
+
+```bash
+ros2 run my_py_pkg py_node --ros-args -r __node:=abc
+```
+
+**Expected output:**
+
+```text
+[INFO] [1700000000.123456789] [abc]: Hello world
+[INFO] [1700000001.123456789] [abc]: Hello 0
+```
+
+Now run a second default instance in **Terminal 2** and inspect with `ros2 node list`:
+
+```bash
+# Terminal 2
+ros2 run my_py_pkg py_node
+
+# Terminal 3
+ros2 node list
+```
+
+**Expected output:**
+
+```text
+/abc
+/py_test
+```
+
+You can also launch multiple distinct instances from the same executable (e.g., multiple sensors):
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg py_node --ros-args -r __node:=temperature_sensor_1
+
+# Terminal 2
+ros2 run my_py_pkg py_node --ros-args --remap __node:=temperature_sensor_2
+
+# Terminal 3
+ros2 node list
+```
+
+**Expected output:**
+
+```text
+/temperature_sensor_1
+/temperature_sensor_2
+```
+
+Stop the running nodes with `Ctrl + C`.
+
+---
+
+## Colcon Build Options & Symlink Install
+
+Always run `colcon build` from the workspace root (`~/ros2_ws`), never inside `~/ros2_ws/src` or a package folder.
+
+| Command                                                      | Behavior                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `colcon build`                                               | Builds all packages in `~/ros2_ws/src`                                   |
+| `colcon build --packages-select my_cpp_pkg`                  | Builds only the listed package(s) (space-separated)                      |
+| `colcon build --packages-select my_py_pkg --symlink-install` | Links Python executables in `install/` back to `src/` for fast iteration |
+
+### Faster Python Iteration with `--symlink-install`
+
+Normally, every code change requires **Build → Source → Run**. With `--symlink-install`, `ros2 run` executes your Python file directly from `~/ros2_ws/src`, letting you edit and re-run without rebuilding.
+
+1. Ensure the Python script is executable (`chmod +x`):
+
+```bash
+chmod +x ~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py
+```
+
+2. Build and source once using `--symlink-install`:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+ros2 run my_py_pkg py_node
+```
+
+**Expected output (before edit):**
+
+```text
+[INFO] [1700000000.123456789] [py_test]: Hello world
+[INFO] [1700000001.123456789] [py_test]: Hello 0
+```
+
+3. Stop the node (`Ctrl + C`), make a small edit to `my_first_node.py` (e.g., change `"Hello "` to `"Hello there "` and save), then re-run **without** running `colcon build`:
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
+
+```python
+    def timer_callback(self):
+        self.get_logger().info("Hello there " + str(self.counter_))
+        self.counter_ += 1
+```
+
+```bash
+ros2 run my_py_pkg py_node
+```
+
+**Expected output (after edit, no rebuild):**
+
+```text
+[INFO] [1700000010.123456789] [py_test]: Hello world
+[INFO] [1700000011.123456789] [py_test]: Hello there 0
+```
+
+> - `--symlink-install` only works for **Python** code (C++ always requires recompilation) and only after a node has been registered and built at least once.
+> - Use `--symlink-install` only during active development—build normally without it for production deployments, or if you encounter unexpected import/caching issues.
+
+_(Revert `my_first_node.py` back to `"Hello "` when done testing.)_
+
+---
+
+## Visualizing the Node Graph with `rqt_graph`
+
+**`rqt`** is ROS 2's GUI introspection suite (launch `rqt` and open **Plugins → Introspection → Node Graph**), or launch the node graph directly with `rqt_graph`.
+
+### 1. Launch `rqt_graph` & Add Nodes Incrementally
+
+In **Terminal 1**, start `rqt_graph` (with no nodes running, the canvas is empty):
+
+```bash
+rqt_graph
+```
+
+In **Terminal 2**, start the Python node and click the **Refresh** button (top-left circular arrow in `rqt_graph`):
+
+```bash
+ros2 run my_py_pkg py_node
+```
+
+- `/py_test` appears as an oval in the graph.
+
+In **Terminal 3**, start the C++ node and click **Refresh** again:
+
+```bash
+ros2 run my_cpp_pkg cpp_node
+```
+
+- Both `/py_test` and `/cpp_test` now appear side by side.
+
+### 2. Inspect Hidden Debug Nodes
+
+Uncheck **Debug** in the `rqt_graph` filter bar and refresh:
+
+- You will see hidden internal nodes (`rqt` GUI node and `/_ros2cli_daemon_*`) plus arrows pointing to the `/rosout` logging topic.
+- Re-check **Debug** to return to a clean application view, then stop all running nodes (`Ctrl + C`).
+
+---
+
+## Experimenting with `turtlesim`
+
+`turtlesim` is a lightweight 2D robot simulator included with `ros-jazzy-desktop`.
+
+> If `turtlesim` is not found, install it with `sudo apt install -y ros-jazzy-turtlesim`.
+
+### 1. Start the Simulator & Keyboard Teleop
+
+In **Terminal 1**, launch the `turtlesim_node` GUI:
+
+```bash
+ros2 run turtlesim turtlesim_node
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [1700000000.123456789] [turtlesim]: Starting turtlesim with node name /turtlesim
+[INFO] [1700000000.150000000] [turtlesim]: Spawning turtle [turtle1] at x=[5.544445], y=[5.544445], theta=[0.000000]
+```
+
+In **Terminal 2**, start the keyboard controller (`turtle_teleop_key`). Keep **Terminal 2** focused and press the arrow keys to drive the turtle:
+
+```bash
+ros2 run turtlesim turtle_teleop_key
+```
+
+**Expected output (Terminal 2):**
+
+```text
+Reading from keyboard
+---------------------------
+Use arrow keys to move the turtle.
+Use G|B|V|C|D|E|R|T keys to rotate to absolute orientations. 'F' to cancel a rotation.
+'Q' to quit.
+```
+
+### 2. Inspect Communication in `rqt_graph`
+
+In **Terminal 3**, open `rqt_graph`:
+
+```bash
+rqt_graph
+```
+
+Switch between **Nodes only** and **Nodes/Topics** in the top dropdown and click **Refresh**:
+
+- `/teleop_turtle` sends velocity messages to `/turtlesim` over the `/turtle1/cmd_vel` topic whenever you press arrow keys.
+
+### 3. Rename `turtlesim` at Runtime
+
+Stop `turtlesim_node` (`Ctrl + C` in Terminal 1) and relaunch it with a remapped node name:
+
+```bash
+ros2 run turtlesim turtlesim_node --ros-args -r __node:=my_turtle
+```
+
+Click **Refresh** in `rqt_graph`—the simulator node now appears as `/my_turtle` while still receiving commands from `/teleop_turtle`. Stop all terminals with `Ctrl + C`.
+
+---
+
+## Activity: Multi-Node Graph with Remapping
+
+Recreate the 4-node graph shown below using `my_py_pkg`, `my_cpp_pkg`, `turtlesim`, and `rqt_graph`:
+
+![ROS 2 Multi-Node rqt_graph Activity](images/nodes-graph.png "ROS 2 Multi-Node rqt_graph Activity")
+
+### Target Nodes
+
+| Terminal   | Package      | Executable          | Target Node Name                                          |
+| ---------- | ------------ | ------------------- | --------------------------------------------------------- |
+| Terminal 1 | `my_py_pkg`  | `py_node`           | `/custom_py`                                              |
+| Terminal 2 | `my_cpp_pkg` | `cpp_node`          | `/this_is_a_really_long_name_for_a_cpp_node_but_it_works` |
+| Terminal 3 | `turtlesim`  | `turtlesim_node`    | `/donatello`                                              |
+| Terminal 4 | `turtlesim`  | `turtle_teleop_key` | `/teleop_turtle` (default)                                |
+
+### Step-by-Step Solution
+
+Run each node in its own terminal, verifying incrementally in `rqt_graph` (**Terminal 5**) as you go:
+
+```bash
+# Terminal 1: Python node remapped to custom_py
+ros2 run my_py_pkg py_node --ros-args -r __node:=custom_py
+
+# Terminal 2: C++ node remapped to a long snake_case name
+ros2 run my_cpp_pkg cpp_node --ros-args -r __node:=this_is_a_really_long_name_for_a_cpp_node_but_it_works
+
+# Terminal 3: Turtlesim node remapped to donatello
+ros2 run turtlesim turtlesim_node --ros-args -r __node:=donatello
+
+# Terminal 4: Keyboard teleop (keeps default /teleop_turtle name)
+ros2 run turtlesim turtle_teleop_key
+
+# Terminal 5: Visualize and refresh the graph
+rqt_graph
+```
+
+Press arrow keys in **Terminal 4** to verify the turtle moves in the `/donatello` window, then click **Refresh** in `rqt_graph` (with **Nodes only** selected). Your layout order may vary slightly, but all four nodes and the `/teleop_turtle` → `/donatello` connections (`/turtle1/cmd_vel` and rotation action feedback/status) will match the target graph.
