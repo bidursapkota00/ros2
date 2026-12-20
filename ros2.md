@@ -26,7 +26,7 @@
 
 ## What & Why ROS 2
 
-**ROS 2 (Robot Operating System 2)** is an open-source robotics middleware and framework—the successor to ROS 1—designed to build modular, scalable, and reusable robot software.
+ROS 2 (Robot Operating System 2) is an open-source robotics middleware and framework—the successor to ROS 1—designed to build modular, scalable, and reusable robot software.
 
 ### Core Capabilities
 
@@ -40,13 +40,8 @@
 
 ### When to Use ROS 2
 
-```text
-Simple microcontroller task (e.g., servo door on motion trigger)
-  └── Single script / Arduino firmware is enough
-
-Multi-component robot (e.g., mobile robot with GPS, camera, lidar, motor drivers, navigation)
-  └── Use ROS 2 to decouple subsystems and standardize inter-process communication
-```
+- **Simple tasks** (e.g., opening a door with a servo on a motion trigger): A single script or microcontroller firmware is enough.
+- **Multi-component robots** (e.g., mobile robot with GPS, camera, lidar, motor drivers, and navigation): Use ROS 2 to separate subsystems into independent nodes and standardize communication between them.
 
 ---
 
@@ -351,14 +346,13 @@ ros2 run demo_nodes_py listener
 
 Stop both nodes cleanly with `Ctrl + C` in each terminal.
 
-> [!IMPORTANT]
 > If Terminal 1 fails with `ros2: command not found`, confirm `source /opt/ros/jazzy/setup.bash` is saved at the bottom of `~/.bashrc` and restart your terminal. If Terminal 2 does not print incoming messages, verify the talker node is still running in Terminal 1.
 
 ---
 
 ## Create & Setup a ROS 2 Workspace
 
-A **ROS 2 workspace** is the directory where you write, build, and install all packages for your application. While you can name it after your project (e.g., `my_robot_ws`), `ros2_ws` is the standard convention for learning and general development.
+A ROS 2 workspace is the directory where you write, build, and install all packages for your application. While you can name it after your project (e.g., `my_robot_ws`), `ros2_ws` is the standard convention for learning and general development.
 
 ### 1. Create the Workspace Directory
 
@@ -374,7 +368,7 @@ All source code and packages you create will live inside `~/ros2_ws/src`.
 
 ### 2. Build the Workspace with `colcon`
 
-Every time you add or update code, build from the **workspace root** (`~/ros2_ws`), never from inside `src/`:
+Every time you add or update code, build from the workspace root (`~/ros2_ws`), never from inside `src/`:
 
 ```bash
 cd ~/ros2_ws
@@ -420,7 +414,6 @@ source /opt/ros/jazzy/setup.bash
 source ~/ros2_ws/install/setup.bash
 ```
 
-> [!IMPORTANT]
 > Preserve the order in `~/.bashrc`: source `/opt/ros/jazzy/setup.bash` first, then `~/ros2_ws/install/setup.bash`.
 
 Apply via command line (or edit with `gedit ~/.bashrc`), then open a new terminal to verify:
@@ -600,7 +593,6 @@ my_cpp_pkg/
 
 ### 3. Build the C++ Package
 
-> [!WARNING]
 > Always run `colcon build` from `~/ros2_ws`. If you accidentally run `colcon build` inside `~/ros2_ws/src`, delete the stray folders immediately (`rm -rf build install log`) to avoid confusing build errors later.
 
 Build from `~/ros2_ws`:
