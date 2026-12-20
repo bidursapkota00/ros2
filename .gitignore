@@ -2,3 +2,17 @@
 reference.txt
 reference.md
 format.md
+
+# ROS 2 / colcon build artifacts
+build/
+install/
+log/
+
+# Python / setuptools / pytest caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# VS Code (created when running `code .` in src/)
+.vscode/
