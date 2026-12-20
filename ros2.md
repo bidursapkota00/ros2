@@ -30,13 +30,13 @@
 
 ### Core Capabilities
 
-| Concept                      | Description                                                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Modularity (Nodes)**       | Split robot software into independent subprograms called **nodes** (e.g., camera, hardware driver, joystick, navigation). |
-| **Communication Tools**      | Standard pub/sub topics, request/response services, actions, and parameters connect nodes seamlessly.                     |
-| **Don't Reinvent the Wheel** | Plug-and-play libraries for kinematics, path planning, SLAM, and visualization save months of development time.           |
-| **Language Agnostic**        | Write performance-critical nodes in **C++** and high-level logic in **Python** within the same application.               |
-| **Open-Source Ecosystem**    | Active community, standardized tooling, and hardware drivers reusable across different robot platforms.                   |
+| Concept                  | Description                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Modularity (Nodes)       | Split robot software into independent subprograms called nodes (e.g., camera, hardware driver, joystick, navigation). |
+| Communication Tools      | Standard pub/sub topics, request/response services, actions, and parameters connect nodes seamlessly.                 |
+| Don't Reinvent the Wheel | Plug-and-play libraries for kinematics, path planning, SLAM, and visualization save months of development time.       |
+| Language Agnostic        | Write performance-critical nodes in C++ and high-level logic in Python within the same application.                   |
+| Open-Source Ecosystem    | Active community, standardized tooling, and hardware drivers reusable across different robot platforms.               |
 
 ### When to Use ROS 2
 
@@ -48,87 +48,72 @@ Multi-component robot (e.g., mobile robot with GPS, camera, lidar, motor drivers
   └── Use ROS 2 to decouple subsystems and standardize inter-process communication
 ```
 
-### Node Communication Overview
-
-```text
-┌──────────────┐       Topics / Services       ┌──────────────────────┐
-│  Camera Node │ ────────────────────────────▶ │   Navigation Node    │
-└──────────────┘                               └──────────────────────┘
-                                                          │
-┌──────────────┐                                          ▼
-│ Joystick Node│ ────────────────────────────▶ ┌──────────────────────┐
-└──────────────┘                               │ Hardware Driver Node │
-                                               └──────────────────────┘
-```
-
 ---
 
 ## Choosing a ROS 2 Distribution & OS
 
-ROS 2 releases follow an **alphabetical naming scheme** with a new distribution released every year around **May 23**. Releases alternate between **LTS** (Long-Term Support, 5 years) and **Non-LTS** (1.5 years).
+ROS 2 releases follow an alphabetical naming scheme with a new distribution released every year around May 23. Releases alternate between LTS (Long-Term Support, 5 years) and Non-LTS (1.5 years).
 
 ### Recent ROS 2 Distributions
 
-| Distribution                    | Release Date | EOL Date | Support Type        | Target Ubuntu    |
-| ------------------------------- | ------------ | -------- | ------------------- | ---------------- |
-| **Humble Hawksbill** (`humble`) | May 23, 2022 | May 2027 | LTS (5 years)       | Ubuntu 22.04     |
-| **Iron Irwini** (`iron`)        | May 23, 2023 | Dec 2024 | Non-LTS (1.5 years) | Ubuntu 22.04     |
-| **Jazzy Jalisco** (`jazzy`)     | May 23, 2024 | May 2029 | **LTS (5 years)**   | **Ubuntu 24.04** |
-| **Kilted Kaiju** (`kilted`)     | May 23, 2025 | Nov 2026 | Non-LTS (1.5 years) | Ubuntu 24.04     |
-| **Lyrical Luth** (`lyrical`)    | May 22, 2026 | May 2031 | LTS (5 years)       | Ubuntu 26.04     |
+| Distribution                | Release Date | EOL Date | Support Type        | Target Ubuntu |
+| --------------------------- | ------------ | -------- | ------------------- | ------------- |
+| Humble Hawksbill (`humble`) | May 23, 2022 | May 2027 | LTS (5 years)       | Ubuntu 22.04  |
+| Iron Irwini (`iron`)        | May 23, 2023 | Dec 2024 | Non-LTS (1.5 years) | Ubuntu 22.04  |
+| Jazzy Jalisco (`jazzy`)     | May 23, 2024 | May 2029 | LTS (5 years)       | Ubuntu 24.04  |
+| Kilted Kaiju (`kilted`)     | May 23, 2025 | Nov 2026 | Non-LTS (1.5 years) | Ubuntu 24.04  |
+| Lyrical Luth (`lyrical`)    | May 22, 2026 | May 2031 | LTS (5 years)       | Ubuntu 26.04  |
 
-> [!TIP]
-> Stick to an **LTS distribution** (such as **ROS 2 Jazzy**) that has been out for at least a few months so core packages, community drivers, and tutorials are stable and widely available.
+> Stick to an LTS distribution (such as ROS 2 Jazzy) that has been out for at least a few months so core packages, community drivers, and tutorials are stable and widely available.
 
 ### Supported Operating Systems
 
-| OS                   | Tier / Recommendation                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| **Ubuntu 24.04 LTS** | **Tier 1 (Recommended)** — Native `.deb` packages, full tool compatibility, fewest setup issues. |
-| **Windows**          | Tier 1/2 depending on release — More setup friction with build tools and paths.                  |
-| **macOS**            | Tier 3 — Not recommended for production or beginner workflows.                                   |
+| OS               | Tier / Recommendation                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| Ubuntu 24.04 LTS | Tier 1 (Recommended) — Native `.deb` packages, full tool compatibility, fewest setup issues. |
+| Windows          | Tier 1/2 depending on release — More setup friction with build tools and paths.              |
+| macOS            | Tier 3 — Not recommended for production or beginner workflows.                               |
 
 ---
 
 ## Ubuntu 24.04 Setup (Native or VirtualBox VM)
 
-You have two options for running **Ubuntu 24.04 LTS**:
+You have two options for running Ubuntu 24.04 LTS:
 
-1. **Dual Boot (Recommended):** Best performance, direct hardware/USB/GPU access for real robots.
-2. **VirtualBox VM:** Ideal for learning ROS 2 basics if you cannot modify your host partitions (e.g., a work machine).
+1. Dual Boot (Recommended): Best performance, direct hardware/USB/GPU access for real robots.
+2. VirtualBox VM: Ideal for learning ROS 2 basics if you cannot modify your host partitions (e.g., a work machine).
 
-> [!NOTE]
-> If you already have **Ubuntu 24.04 LTS** installed natively or via dual boot, skip ahead to [Development Tools & IDE Setup](#development-tools--ide-setup).
+> If you already have Ubuntu 24.04 LTS installed natively or via dual boot, skip ahead to [Development Tools & IDE Setup](#development-tools--ide-setup).
 
 ### 1. Download Ubuntu 24.04 ISO & VirtualBox
 
-- **Ubuntu 24.04 Desktop ISO** (~6 GB): Download from [releases.ubuntu.com](https://releases.ubuntu.com/24.04/) (Desktop image).
-- **VirtualBox**: Download the installer for your host OS from [virtualbox.org](https://www.virtualbox.org/).
+- Ubuntu 24.04 Desktop ISO (~6 GB): Download from [releases.ubuntu.com](https://releases.ubuntu.com/24.04/) (Desktop image).
+- VirtualBox: Download the installer for your host OS from [virtualbox.org](https://www.virtualbox.org/).
 
 ### 2. Create & Configure the Virtual Machine
 
 Create a new VM in VirtualBox with the following recommended settings:
 
-| Setting                   | Recommended Value                                   | Notes                                       |
-| ------------------------- | --------------------------------------------------- | ------------------------------------------- |
-| **Name / OS**             | `Ubuntu 24.04 ROS2` (Linux / Ubuntu 64-bit)         | Select the downloaded `.iso` image          |
-| **Unattended Install**    | **Check "Skip Unattended Installation"**            | Avoids installer issues; configure manually |
-| **RAM**                   | `6–8 GB` (if 16 GB host) / `4 GB` (if 8 GB host)    | Adjustable later in VM settings             |
-| **CPU**                   | Half of host cores (e.g., `4` on an 8-core host)    | Keep within VirtualBox's green slider range |
-| **Virtual Hard Disk**     | `30–40 GB` (dynamically allocated)                  | Only consumes space as files are added      |
-| **System → Acceleration** | Disable **Nested Paging**                           | Helps avoid VM stability issues             |
-| **Display**               | Video Memory: `128 MB`, uncheck **3D Acceleration** | Prevents GUI glitches inside Ubuntu VM      |
+| Setting               | Recommended Value                                | Notes                                       |
+| --------------------- | ------------------------------------------------ | ------------------------------------------- |
+| Name / OS             | `Ubuntu 24.04 ROS2` (Linux / Ubuntu 64-bit)      | Select the downloaded `.iso` image          |
+| Unattended Install    | Check "Skip Unattended Installation"             | Avoids installer issues; configure manually |
+| RAM                   | `6–8 GB` (if 16 GB host) / `4 GB` (if 8 GB host) | Adjustable later in VM settings             |
+| CPU                   | Half of host cores (e.g., `4` on an 8-core host) | Keep within VirtualBox's green slider range |
+| Virtual Hard Disk     | `30–40 GB` (dynamically allocated)               | Only consumes space as files are added      |
+| System → Acceleration | Disable Nested Paging                            | Helps avoid VM stability issues             |
+| Display               | Video Memory: `128 MB`, uncheck 3D Acceleration  | Prevents GUI glitches inside Ubuntu VM      |
 
 ### 3. Install Ubuntu Inside the VM
 
-1. Start the VM and select **Try or Install Ubuntu** from the boot menu.
-2. Choose your language (**English**), keyboard layout, and **Wired connection** (shares your host internet).
-3. If prompted to update the installer, update it and relaunch **Install Ubuntu** from the desktop.
-4. Select **Interactive installation** → **Default selection** (essentials + web browser).
-5. Check **Install third-party software for graphics and Wi-Fi hardware** (recommended for display/GPU compatibility).
-6. Choose **Erase disk and install Ubuntu** (this only formats the virtual disk, not your host drive).
-7. Create a simple username (e.g., `ed`), hostname (e.g., `ed-vm`), and password, then click **Install**.
-8. When installation finishes, click **Restart Now**, press `Enter` at the _"Please remove the installation medium"_ prompt, and log in.
+1. Start the VM and select Try or Install Ubuntu from the boot menu.
+2. Choose your language (English), keyboard layout, and Wired connection (shares your host internet).
+3. If prompted to update the installer, update it and relaunch Install Ubuntu from the desktop.
+4. Select Interactive installation → Default selection (essentials + web browser).
+5. Check Install third-party software for graphics and Wi-Fi hardware (recommended for display/GPU compatibility).
+6. Choose Erase disk and install Ubuntu (this only formats the virtual disk, not your host drive).
+7. Create a simple username (e.g., `ed`), hostname (e.g., `ed-vm`), and password, then click Install.
+8. When installation finishes, click Restart Now, press `Enter` at the _"Please remove the installation medium"_ prompt, and log in.
 
 ### 4. Update Ubuntu & Install VirtualBox Guest Additions
 
@@ -146,8 +131,8 @@ sudo apt install -y build-essential gcc make perl dkms
 
 Then mount and run the Guest Additions installer:
 
-1. In the VirtualBox top menu, click **Devices → Insert Guest Additions CD image...**
-2. Open the mounted CD folder, right-click inside it, and choose **Open in Terminal**.
+1. In the VirtualBox top menu, click Devices → Insert Guest Additions CD image...
+2. Open the mounted CD folder, right-click inside it, and choose Open in Terminal.
 3. Verify the files and run the installer:
 
 ```bash
@@ -156,7 +141,7 @@ sudo ./VBoxLinuxAdditions.run
 ```
 
 4. Shut down the VM cleanly (`sudo poweroff` or via the desktop power menu), start it again from VirtualBox Manager, and eject the virtual CD icon from the desktop/dock.
-5. Enable copy/paste via **Devices → Shared Clipboard → Bidirectional**.
+5. Enable copy/paste via Devices → Shared Clipboard → Bidirectional.
 
 ---
 
@@ -164,7 +149,7 @@ sudo ./VBoxLinuxAdditions.run
 
 ### 1. Terminator (Split-Pane Terminal)
 
-ROS 2 workflows frequently require running multiple nodes and inspection commands side by side. **Terminator** lets you split a single window into multiple terminals:
+ROS 2 workflows frequently require running multiple nodes and inspection commands side by side. Terminator lets you split a single window into multiple terminals:
 
 ```bash
 sudo apt install -y terminator
@@ -179,7 +164,7 @@ sudo apt install -y terminator
 
 ### 2. Visual Studio Code & Extensions
 
-Install **VS Code** via Snap:
+Install VS Code via Snap:
 
 ```bash
 sudo snap install code --classic
@@ -189,12 +174,12 @@ Launch VS Code (`code` from terminal or via Applications) and install these exte
 
 | Extension | Publisher | Purpose                                                      |
 | --------- | --------- | ------------------------------------------------------------ |
-| **ROS**   | Microsoft | ROS 1 / ROS 2 support (also pulls in Python & C/C++ support) |
-| **CMake** | `twxs`    | Syntax highlighting for `CMakeLists.txt` files               |
+| ROS       | Microsoft | ROS 1 / ROS 2 support (also pulls in Python & C/C++ support) |
+| CMake     | `twxs`    | Syntax highlighting for `CMakeLists.txt` files               |
 
 ### 3. Lightweight Text Editor
 
-For quick config edits (such as `~/.bashrc`), use **gedit**, **nano**, or **vim**:
+For quick config edits (such as `~/.bashrc`), use gedit, nano, or vim:
 
 ```bash
 sudo apt install -y gedit
@@ -256,17 +241,16 @@ Choose the installation variant suited for your machine:
 
 | Package              | Contents                                                      | Best For                                               |
 | -------------------- | ------------------------------------------------------------- | ------------------------------------------------------ |
-| `ros-jazzy-desktop`  | ROS 2 core, RViz, GUI tools, demos, and tutorials             | **Development workstations & learning (Recommended)**  |
+| `ros-jazzy-desktop`  | ROS 2 core, RViz, GUI tools, demos, and tutorials             | Development workstations & learning (Recommended)      |
 | `ros-jazzy-ros-base` | Communication libraries, message packages, CLI tools (no GUI) | Headless robots / embedded boards (e.g., Raspberry Pi) |
 
-Install **Desktop** (recommended) along with **ROS development tools** (`colcon`, `rosdep`, compilers, etc.):
+Install Desktop (recommended) along with ROS development tools (`colcon`, `rosdep`, compilers, etc.):
 
 ```bash
 sudo apt install -y ros-jazzy-desktop
 sudo apt install -y ros-dev-tools
 ```
 
-> [!NOTE]
 > `ros-jazzy-desktop` installs 600+ packages and typically takes 5–10 minutes depending on your internet speed and hardware. Run `sudo apt update && sudo apt upgrade` periodically to pick up monthly ROS 2 package updates.
 
 Clean up any unused dependencies:
@@ -403,7 +387,6 @@ colcon build
 Summary: 0 packages finished [0.15s]
 ```
 
-> [!NOTE]
 > If `colcon` is not found, verify you installed `ros-dev-tools` (`sudo apt install -y ros-dev-tools`).
 
 Inspect the workspace root after building:
@@ -427,7 +410,7 @@ build  install  log  src
 
 ### 3. Source the Workspace in `~/.bashrc`
 
-Inside `~/ros2_ws/install/`, `colcon` generates `setup.bash` (sources both the global ROS 2 installation and this workspace) and `local_setup.bash` (sources only this workspace). To avoid sourcing `~/ros2_ws/install/setup.bash` manually in every terminal, add it to `~/.bashrc` **after** `/opt/ros/jazzy/setup.bash`.
+Inside `~/ros2_ws/install/`, `colcon` generates `setup.bash` (sources both the global ROS 2 installation and this workspace) and `local_setup.bash` (sources only this workspace). To avoid sourcing `~/ros2_ws/install/setup.bash` manually in every terminal, add it to `~/.bashrc` after `/opt/ros/jazzy/setup.bash`.
 
 #### **UPDATED** `~/.bashrc`
 
@@ -438,7 +421,7 @@ source ~/ros2_ws/install/setup.bash
 ```
 
 > [!IMPORTANT]
-> Preserve the order in `~/.bashrc`: source `/opt/ros/jazzy/setup.bash` **first**, then `~/ros2_ws/install/setup.bash`.
+> Preserve the order in `~/.bashrc`: source `/opt/ros/jazzy/setup.bash` first, then `~/ros2_ws/install/setup.bash`.
 
 Apply via command line (or edit with `gedit ~/.bashrc`), then open a new terminal to verify:
 
@@ -468,7 +451,6 @@ __pycache__/
 .vscode/
 ```
 
-> [!NOTE]
 > Keep all source files generated by `ros2 pkg create` in Git—including 0-byte files like `resource/<pkg_name>` (required by `ament_python` via `setup.py`) and `<pkg_name>/__init__.py` (required for Python package imports).
 
 ---
@@ -499,7 +481,6 @@ package name: my_py_pkg
 [WARNING]: Unknown license 'TODO: License declaration'. This has been set in the package.xml, but no LICENSE file has been created.
 ```
 
-> [!NOTE]
 > The license warning is harmless during local learning and development. You only need to fill in license metadata if you distribute your package publicly (or pass `--license Apache-2.0` / `--license MIT` to `ros2 pkg create`—see [Add License Information](#4-add-license-information-optional-before-publishing)).
 
 ### 2. Inspect the Python Package Structure
@@ -678,7 +659,7 @@ Passing `--license` removes the warning, writes `<license>Apache-2.0</license>` 
 
 ## What is a ROS 2 Node?
 
-A **node** is a single-purpose executable subprogram inside a package (similar to a class in object-oriented programming). Nodes run as separate processes and communicate across packages via topics, services, actions, and parameters.
+A node is a single-purpose executable subprogram inside a package (similar to a class in object-oriented programming). Nodes run as separate processes and communicate across packages via topics, services, actions, and parameters.
 
 ![ROS 2 Packages and Nodes Architecture](images/nodes.png "ROS 2 Packages and Nodes Architecture")
 
@@ -690,14 +671,13 @@ In a modular robot architecture:
 
 ### Key Benefits of Nodes
 
-| Benefit                | Why It Matters                                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Reduced Complexity** | Separating concerns into small nodes keeps codebases maintainable as applications scale.             |
-| **Fault Tolerance**    | Each node runs in its own process—crashing an experimental node won't crash critical hardware nodes. |
-| **Language Agnostic**  | Write high-speed control nodes in **C++** and high-level logic in **Python** in the same graph.      |
+| Benefit            | Description                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| Reduced Complexity | Separating concerns into small nodes keeps codebases maintainable as applications scale.             |
+| Fault Tolerance    | Each node runs in its own process—crashing an experimental node won't crash critical hardware nodes. |
+| Language Agnostic  | Write high-speed control nodes in C++ and high-level logic in Python in the same graph.              |
 
-> [!IMPORTANT]
-> **Unique Node Names:** Two running nodes cannot share the same name in the same ROS 2 graph. To run multiple instances of the same node, assign distinct names or place them in separate namespaces.
+> Unique Node Names: Two running nodes cannot share the same name in the same ROS 2 graph. To run multiple instances of the same node, assign distinct names or place them in separate namespaces.
 
 ---
 
@@ -840,7 +820,6 @@ ros2 run my_py_pkg py_node
 
 Press `Ctrl + C` to stop the node.
 
-> [!TIP]
 > Keep these three distinct names clear:
 >
 > - **File name:** `my_first_node.py` (source file in `my_py_pkg/my_py_pkg/`)
@@ -926,7 +905,6 @@ if __name__ == "__main__":
     main()
 ```
 
-> [!NOTE]
 > `colcon build` catches Python **syntax errors** during the build step, whereas runtime exceptions (like type mismatches or undefined attributes) appear only when you execute the node with `ros2 run`.
 
 Build, source, and run:
@@ -1176,7 +1154,7 @@ Press `Ctrl + C` to stop the node.
 
 ## ROS 2 Client Libraries (rcl, rclcpp, rclpy)
 
-Both `rclcpp` and `rclpy` are built on top of **`rcl` (ROS Client Library)**, a pure C library that exposes core ROS 2 functionality and bridges to the underlying **DDS (Data Distribution Service)** middleware handling inter-node communication.
+Both `rclcpp` and `rclpy` are built on top of `rcl` (ROS Client Library), a pure C library that exposes core ROS 2 functionality and bridges to the underlying DDS (Data Distribution Service) middleware handling inter-node communication.
 
 ![ROS 2 Client Libraries Architecture](images/rcl.png "ROS 2 Client Libraries Architecture")
 
