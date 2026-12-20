@@ -500,7 +500,7 @@ package name: my_py_pkg
 ```
 
 > [!NOTE]
-> The license warning is harmless during local learning and development. You only need to fill in license metadata if you distribute your package publicly.
+> The license warning is harmless during local learning and development. You only need to fill in license metadata if you distribute your package publicly (or pass `--license Apache-2.0` / `--license MIT` to `ros2 pkg create`—see [Add License Information](#4-add-license-information-optional-before-publishing)).
 
 ### 2. Inspect the Python Package Structure
 
@@ -636,6 +636,42 @@ Starting >>> my_cpp_pkg
 Finished <<< my_cpp_pkg [2.40s]
 
 Summary: 1 package finished [2.55s]
+```
+
+### 4. Add License Information (Optional, Before Publishing)
+
+If you plan to publish your Python or C++ package (e.g., on GitHub), replace the placeholder `TODO: License declaration` with a valid SPDX license such as `MIT`, `Apache-2.0`, or `BSD-3-Clause`.
+
+**Option A — Set the license when creating a new package:**
+
+```bash
+ros2 pkg create my_pkg --build-type ament_python --license Apache-2.0 --dependencies rclpy
+```
+
+Passing `--license` removes the warning, writes `<license>Apache-2.0</license>` in `package.xml` (and `license='Apache-2.0'` in `setup.py` for Python), and generates a `LICENSE` file automatically.
+
+**Option B — Add a license to an existing package:**
+
+1. Add a `LICENSE` file in the package root (`~/ros2_ws/src/<pkg_name>/LICENSE`).
+2. Update `<license>` (along with `<description>` and `<maintainer>`) in `package.xml`:
+
+#### **UPDATED** `~/ros2_ws/src/<pkg_name>/package.xml`
+
+```xml
+  <description>My ROS 2 package description</description>
+  <maintainer email="you@example.com">Your Name</maintainer>
+  <license>Apache-2.0</license>
+```
+
+3. For **Python (`ament_python`)** packages, also match the fields in `setup.py` so `setuptools` and `colcon test` (`ament_copyright`) stay in sync:
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    maintainer='Your Name',
+    maintainer_email='you@example.com',
+    description='My ROS 2 package description',
+    license='Apache-2.0',
 ```
 
 ---
