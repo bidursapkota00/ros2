@@ -6,46 +6,18 @@
 
 ## Table of Contents
 
-1. [What & Why ROS 2](#what--why-ros-2)
-2. [Choosing a ROS 2 Distribution & OS](#choosing-a-ros-2-distribution--os)
-3. [Ubuntu 24.04 Setup (Native or VirtualBox VM)](#ubuntu-2404-setup-native-or-virtualbox-vm)
-4. [Development Tools & IDE Setup](#development-tools--ide-setup)
-5. [Install ROS 2 Jazzy on Ubuntu 24.04](#install-ros-2-jazzy-on-ubuntu-2404)
-6. [Environment Setup](#environment-setup)
-7. [Demo Verification](#demo-verification)
-8. [Create & Setup a ROS 2 Workspace](#create--setup-a-ros-2-workspace)
-9. [Create a ROS 2 Python Package](#create-a-ros-2-python-package)
-10. [Create a ROS 2 C++ Package](#create-a-ros-2-c-package)
-11. [What is a ROS 2 Node?](#what-is-a-ros-2-node)
-12. [Create & Run a Python Node](#create--run-a-python-node)
-13. [Create & Run a C++ Node](#create--run-a-c-node)
-14. [ROS 2 Client Libraries (rcl, rclcpp, rclpy)](#ros-2-client-libraries-rcl-rclcpp-rclpy)
-15. [OOP Node Templates (Python & C++)](#oop-node-templates-python--c)
-16. [Introspecting Nodes with ROS 2 CLI](#introspecting-nodes-with-ros-2-cli)
-17. [Renaming Nodes at Runtime (Remapping)](#renaming-nodes-at-runtime-remapping)
-18. [Colcon Build Options & Symlink Install](#colcon-build-options--symlink-install)
-19. [Visualizing the Node Graph with rqt_graph](#visualizing-the-node-graph-with-rqt_graph)
-20. [Experimenting with turtlesim](#experimenting-with-turtlesim)
-21. [Activity: Multi-Node Graph with Remapping](#activity-multi-node-graph-with-remapping)
-22. [What is a ROS 2 Topic?](#what-is-a-ros-2-topic)
-23. [Write a Python Publisher](#write-a-python-publisher)
-24. [Write a Python Subscriber](#write-a-python-subscriber)
-25. [Write a C++ Publisher](#write-a-c-publisher)
-26. [Write a C++ Subscriber](#write-a-c-subscriber)
-27. [Introspecting Topics with ROS 2 CLI](#introspecting-topics-with-ros-2-cli)
-28. [Remapping Topics at Runtime](#remapping-topics-at-runtime)
-29. [Monitoring Topics with rqt_graph](#monitoring-topics-with-rqt_graph)
-30. [Experimenting with Topics in turtlesim](#experimenting-with-topics-in-turtlesim)
-31. [Activity: Number Publisher & Counter Pipeline](#activity-number-publisher--counter-pipeline)
-32. [Recording & Replaying Topic Data with ros2 bag](#recording--replaying-topic-data-with-ros2-bag)
+1. [ROS 2 Setup & Installation](#ros-2-setup--installation)
+2. [Workspaces, Packages & ROS 2 Nodes](#workspaces-packages--ros-2-nodes)
+3. [ROS 2 Node CLI, Remapping & Visualization](#ros-2-node-cli-remapping--visualization)
+4. [ROS 2 Topics, Pub/Sub & Bags](#ros-2-topics-pubsub--bags)
 
 ---
 
-## What & Why ROS 2
+## ROS 2 Setup & Installation
 
 ROS 2 (Robot Operating System 2) is an open-source robotics middleware and framework—the successor to ROS 1—designed to build modular, scalable, and reusable robot software.
 
-### Core Capabilities
+#### Core Capabilities
 
 | Concept                  | Description                                                                                                           |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -55,18 +27,18 @@ ROS 2 (Robot Operating System 2) is an open-source robotics middleware and frame
 | Language Agnostic        | Write performance-critical nodes in C++ and high-level logic in Python within the same application.                   |
 | Open-Source Ecosystem    | Active community, standardized tooling, and hardware drivers reusable across different robot platforms.               |
 
-### When to Use ROS 2
+#### When to Use ROS 2
 
 - **Simple tasks** (e.g., opening a door with a servo on a motion trigger): A single script or microcontroller firmware is enough.
 - **Multi-component robots** (e.g., mobile robot with GPS, camera, lidar, motor drivers, and navigation): Use ROS 2 to separate subsystems into independent nodes and standardize communication between them.
 
 ---
 
-## Choosing a ROS 2 Distribution & OS
+### Choosing a ROS 2 Distribution & OS
 
 ROS 2 releases follow an alphabetical naming scheme with a new distribution released every year around May 23. Releases alternate between LTS (Long-Term Support, 5 years) and Non-LTS (1.5 years).
 
-### Recent ROS 2 Distributions
+#### Recent ROS 2 Distributions
 
 | Distribution                | Release Date | EOL Date | Support Type        | Target Ubuntu |
 | --------------------------- | ------------ | -------- | ------------------- | ------------- |
@@ -78,7 +50,7 @@ ROS 2 releases follow an alphabetical naming scheme with a new distribution rele
 
 > Stick to an LTS distribution (such as ROS 2 Jazzy) that has been out for at least a few months so core packages, community drivers, and tutorials are stable and widely available.
 
-### Supported Operating Systems
+#### Supported Operating Systems
 
 | OS               | Tier / Recommendation                                                                        |
 | ---------------- | -------------------------------------------------------------------------------------------- |
@@ -88,7 +60,7 @@ ROS 2 releases follow an alphabetical naming scheme with a new distribution rele
 
 ---
 
-## Ubuntu 24.04 Setup (Native or VirtualBox VM)
+### Ubuntu 24.04 Setup (Native or VirtualBox VM)
 
 You have two options for running Ubuntu 24.04 LTS:
 
@@ -97,12 +69,12 @@ You have two options for running Ubuntu 24.04 LTS:
 
 > If you already have Ubuntu 24.04 LTS installed natively or via dual boot, skip ahead to [Development Tools & IDE Setup](#development-tools--ide-setup).
 
-### 1. Download Ubuntu 24.04 ISO & VirtualBox
+#### 1. Download Ubuntu 24.04 ISO & VirtualBox
 
 - Ubuntu 24.04 Desktop ISO (~6 GB): Download from [releases.ubuntu.com](https://releases.ubuntu.com/24.04/) (Desktop image).
 - VirtualBox: Download the installer for your host OS from [virtualbox.org](https://www.virtualbox.org/).
 
-### 2. Create & Configure the Virtual Machine
+#### 2. Create & Configure the Virtual Machine
 
 Create a new VM in VirtualBox with the following recommended settings:
 
@@ -116,7 +88,7 @@ Create a new VM in VirtualBox with the following recommended settings:
 | System → Acceleration | Disable Nested Paging                            | Helps avoid VM stability issues             |
 | Display               | Video Memory: `128 MB`, uncheck 3D Acceleration  | Prevents GUI glitches inside Ubuntu VM      |
 
-### 3. Install Ubuntu Inside the VM
+#### 3. Install Ubuntu Inside the VM
 
 1. Start the VM and select Try or Install Ubuntu from the boot menu.
 2. Choose your language (English), keyboard layout, and Wired connection (shares your host internet).
@@ -127,7 +99,7 @@ Create a new VM in VirtualBox with the following recommended settings:
 7. Create a simple username (e.g., `ed`), hostname (e.g., `ed-vm`), and password, then click Install.
 8. When installation finishes, click Restart Now, press `Enter` at the _"Please remove the installation medium"_ prompt, and log in.
 
-### 4. Update Ubuntu & Install VirtualBox Guest Additions
+#### 4. Update Ubuntu & Install VirtualBox Guest Additions
 
 Open a terminal inside Ubuntu and update all system packages first:
 
@@ -157,9 +129,9 @@ sudo ./VBoxLinuxAdditions.run
 
 ---
 
-## Development Tools & IDE Setup
+### Development Tools & IDE Setup
 
-### 1. Terminator (Split-Pane Terminal)
+#### 1. Terminator (Split-Pane Terminal)
 
 ROS 2 workflows frequently require running multiple nodes and inspection commands side by side. Terminator lets you split a single window into multiple terminals:
 
@@ -174,7 +146,7 @@ sudo apt install -y terminator
 | `Ctrl + Shift + X` | Toggle zoom on active terminal |
 | `Ctrl + Shift + W` | Close active terminal pane     |
 
-### 2. Visual Studio Code & Extensions
+#### 2. Visual Studio Code & Extensions
 
 Install VS Code via Snap:
 
@@ -189,7 +161,7 @@ Launch VS Code (`code` from terminal or via Applications) and install these exte
 | ROS       | Microsoft | ROS 1 / ROS 2 support (also pulls in Python & C/C++ support) |
 | CMake     | `twxs`    | Syntax highlighting for `CMakeLists.txt` files               |
 
-### 3. Lightweight Text Editor
+#### 3. Lightweight Text Editor
 
 For quick config edits (such as `~/.bashrc`), use gedit, nano, or vim:
 
@@ -199,11 +171,11 @@ sudo apt install -y gedit
 
 ---
 
-## Install ROS 2 Jazzy on Ubuntu 24.04
+### Install ROS 2 Jazzy on Ubuntu 24.04
 
 Follow the official [ROS 2 Jazzy Ubuntu (deb packages)](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html) installation steps.
 
-### 1. Set Locale (UTF-8)
+#### 1. Set Locale (UTF-8)
 
 Verify that your system locale supports `UTF-8`:
 
@@ -218,7 +190,7 @@ export LANG=en_US.UTF-8
 locale  # verify settings
 ```
 
-### 2. Enable Required Repositories
+#### 2. Enable Required Repositories
 
 Enable the Ubuntu `universe` repository and configure the official ROS 2 apt repository using `ros2-apt-source`:
 
@@ -236,7 +208,7 @@ curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-a
 sudo dpkg -i /tmp/ros2-apt-source.deb
 ```
 
-### 3. Update & Upgrade Packages
+#### 3. Update & Upgrade Packages
 
 Refresh your apt index and upgrade existing packages before installing ROS 2:
 
@@ -247,7 +219,7 @@ sudo apt upgrade -y
 
 Verify that `packages.ros.org/ros2` appears in the `apt update` output, confirming the ROS 2 source is active.
 
-### 4. Install ROS 2 Packages & Dev Tools
+#### 4. Install ROS 2 Packages & Dev Tools
 
 Choose the installation variant suited for your machine:
 
@@ -273,7 +245,7 @@ sudo apt autoremove -y
 
 ---
 
-## Environment Setup
+### Environment Setup
 
 ROS 2 installs into `/opt/ros/jazzy`. Running `ros2` in a fresh terminal initially fails until the setup script is sourced:
 
@@ -302,7 +274,7 @@ usage: ros2 [-h] [--use-python-default-buffering] Call `ros2 <command> -h` for m
 
 To avoid sourcing `/opt/ros/jazzy/setup.bash` manually in every new terminal, append it to `~/.bashrc`.
 
-#### **UPDATED** `~/.bashrc`
+##### **UPDATED** `~/.bashrc`
 
 ```bash
 # Append to the end of ~/.bashrc
@@ -323,11 +295,11 @@ ros2 --help
 
 ---
 
-## Demo Verification
+### Demo Verification
 
 Verify the installation by running the built-in `talker` (publisher) and `listener` (subscriber) demo nodes across two terminals.
 
-### Run & Verify
+#### Run & Verify
 
 In **Terminal 1**, start the C++ talker node:
 
@@ -367,11 +339,13 @@ Stop both nodes cleanly with `Ctrl + C` in each terminal.
 
 ---
 
-## Create & Setup a ROS 2 Workspace
+## Workspaces, Packages & ROS 2 Nodes
+
+### Create & Setup a ROS 2 Workspace
 
 A ROS 2 workspace is the directory where you write, build, and install all packages for your application. While you can name it after your project (e.g., `my_robot_ws`), `ros2_ws` is the standard convention for learning and general development.
 
-### 1. Create the Workspace Directory
+#### 1. Create the Workspace Directory
 
 Navigate to your home directory and create `ros2_ws` with a `src` subdirectory inside it:
 
@@ -383,7 +357,7 @@ cd ~/ros2_ws
 
 All source code and packages you create will live inside `~/ros2_ws/src`.
 
-### 2. Build the Workspace with `colcon`
+#### 2. Build the Workspace with `colcon`
 
 Every time you add or update code, build from the workspace root (`~/ros2_ws`), never from inside `src/`:
 
@@ -419,11 +393,11 @@ build  install  log  src
 | `install/` | Compiled executables, libraries, and environment setup scripts |
 | `log/`     | Build and runtime logs                                         |
 
-### 3. Source the Workspace in `~/.bashrc`
+#### 3. Source the Workspace in `~/.bashrc`
 
 Inside `~/ros2_ws/install/`, `colcon` generates `setup.bash` (sources both the global ROS 2 installation and this workspace) and `local_setup.bash` (sources only this workspace). To avoid sourcing `~/ros2_ws/install/setup.bash` manually in every terminal, add it to `~/.bashrc` after `/opt/ros/jazzy/setup.bash`.
 
-#### **UPDATED** `~/.bashrc`
+##### **UPDATED** `~/.bashrc`
 
 ```bash
 # Append after the global ROS 2 setup line
@@ -439,11 +413,11 @@ Apply via command line (or edit with `gedit ~/.bashrc`), then open a new termina
 echo "source ~/ros2_ws/install/setup.bash" >> ~/.bashrc
 ```
 
-### 4. Version Control (`.gitignore` for ROS 2)
+#### 4. Version Control (`.gitignore` for ROS 2)
 
 If you initialize Git in your workspace (`~/ros2_ws`) or track ROS 2 packages in a repository, ignore auto-generated `colcon` build outputs, Python/pytest caches, and editor folders.
 
-#### **CREATED** `~/ros2_ws/.gitignore`
+##### **CREATED** `~/ros2_ws/.gitignore`
 
 ```gitignore
 # ROS 2 / colcon build artifacts
@@ -465,11 +439,11 @@ __pycache__/
 
 ---
 
-## Create a ROS 2 Python Package
+### Create a ROS 2 Python Package
 
 Packages organize your ROS 2 application into independent, reusable units (e.g., one package for camera processing, another for wheel control, and another for motion planning).
 
-### 1. Generate the Python Package
+#### 1. Generate the Python Package
 
 Always create packages inside `~/ros2_ws/src`:
 
@@ -493,7 +467,7 @@ package name: my_py_pkg
 
 > The license warning is harmless during local learning and development. You only need to fill in license metadata if you distribute your package publicly (or pass `--license Apache-2.0` / `--license MIT` to `ros2 pkg create`—see [Add License Information](#4-add-license-information-optional-before-publishing)).
 
-### 2. Inspect the Python Package Structure
+#### 2. Inspect the Python Package Structure
 
 Open VS Code from `~/ros2_ws/src` so Python and C++ IntelliSense resolve ROS 2 imports and headers correctly:
 
@@ -514,7 +488,7 @@ my_py_pkg/
 └── setup.py              # Entry points for installing Python executables
 ```
 
-#### **CREATED** `~/ros2_ws/src/my_py_pkg/package.xml`
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/package.xml`
 
 ```xml
 <?xml version="1.0"?>
@@ -539,7 +513,7 @@ my_py_pkg/
 </package>
 ```
 
-### 3. Build the Package
+#### 3. Build the Package
 
 Return to the workspace root and build `my_py_pkg` (using `--packages-select` to build only the target package):
 
@@ -559,11 +533,11 @@ Summary: 1 package finished [1.25s]
 
 ---
 
-## Create a ROS 2 C++ Package
+### Create a ROS 2 C++ Package
 
 C++ packages use `ament_cmake` and have a completely different directory layout from Python packages.
 
-### 1. Generate the C++ Package
+#### 1. Generate the C++ Package
 
 From `~/ros2_ws/src`, create `my_cpp_pkg` with `rclcpp` (the ROS 2 C++ client library):
 
@@ -572,7 +546,7 @@ cd ~/ros2_ws/src
 ros2 pkg create my_cpp_pkg --build-type ament_cmake --dependencies rclcpp
 ```
 
-### 2. Inspect the C++ Package Structure
+#### 2. Inspect the C++ Package Structure
 
 ```text
 my_cpp_pkg/
@@ -583,7 +557,7 @@ my_cpp_pkg/
 └── package.xml           # Package metadata and dependencies
 ```
 
-#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/package.xml`
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/package.xml`
 
 ```xml
 <?xml version="1.0"?>
@@ -608,7 +582,7 @@ my_cpp_pkg/
 </package>
 ```
 
-### 3. Build the C++ Package
+#### 3. Build the C++ Package
 
 > Always run `colcon build` from `~/ros2_ws`. If you accidentally run `colcon build` inside `~/ros2_ws/src`, delete the stray folders immediately (`rm -rf build install log`) to avoid confusing build errors later.
 
@@ -628,7 +602,7 @@ Finished <<< my_cpp_pkg [2.40s]
 Summary: 1 package finished [2.55s]
 ```
 
-### 4. Add License Information (Optional, Before Publishing)
+#### 4. Add License Information (Optional, Before Publishing)
 
 If you plan to publish your Python or C++ package (e.g., on GitHub), replace the placeholder `TODO: License declaration` with a valid SPDX license such as `MIT`, `Apache-2.0`, or `BSD-3-Clause`.
 
@@ -645,7 +619,7 @@ Passing `--license` removes the warning, writes `<license>Apache-2.0</license>` 
 1. Add a `LICENSE` file in the package root (`~/ros2_ws/src/<pkg_name>/LICENSE`).
 2. Update `<license>` (along with `<description>` and `<maintainer>`) in `package.xml`:
 
-#### **UPDATED** `~/ros2_ws/src/<pkg_name>/package.xml`
+##### **UPDATED** `~/ros2_ws/src/<pkg_name>/package.xml`
 
 ```xml
   <description>My ROS 2 package description</description>
@@ -655,7 +629,7 @@ Passing `--license` removes the warning, writes `<license>Apache-2.0</license>` 
 
 3. For **Python (`ament_python`)** packages, also match the fields in `setup.py` so `setuptools` and `colcon test` (`ament_copyright`) stay in sync:
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
 
 ```python
     maintainer='Your Name',
@@ -666,7 +640,7 @@ Passing `--license` removes the warning, writes `<license>Apache-2.0</license>` 
 
 ---
 
-## What is a ROS 2 Node?
+### What is a ROS 2 Node?
 
 A node is a single-purpose executable subprogram inside a package (similar to a class in object-oriented programming). Nodes run as separate processes and communicate across packages via topics, services, actions, and parameters.
 
@@ -678,7 +652,7 @@ In a modular robot architecture:
 - **Motion planning package:** A path correction node receives processed environment data and notifies the motion planning node.
 - **Hardware control package:** A main control loop node drives motor hardware, while a state publisher node feeds position/status updates back to motion planning and path correction.
 
-### Key Benefits of Nodes
+#### Key Benefits of Nodes
 
 | Benefit            | Description                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -690,11 +664,11 @@ In a modular robot architecture:
 
 ---
 
-## Create & Run a Python Node
+### Create & Run a Python Node
 
 We will build our first Python node incrementally—starting with a minimal script, keeping it alive with `spin`, installing it for `ros2 run`, refactoring to OOP, and finally adding a periodic timer.
 
-### 1. Minimal Hello World Node
+#### 1. Minimal Hello World Node
 
 Create `my_first_node.py` inside `~/ros2_ws/src/my_py_pkg/my_py_pkg/`:
 
@@ -703,7 +677,7 @@ cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
 touch my_first_node.py
 ```
 
-#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
 
 ```python
 #!/usr/bin/env python3
@@ -737,11 +711,11 @@ chmod +x my_first_node.py
 
 Notice that the node prints `Hello world` and immediately exits because `rclpy.shutdown()` runs right after logging.
 
-### 2. Keep the Node Alive with `rclpy.spin()`
+#### 2. Keep the Node Alive with `rclpy.spin()`
 
 Add `rclpy.spin(node)` before `rclpy.shutdown()` so the node stays alive and waits to process callbacks until interrupted.
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
 
 ```python
 #!/usr/bin/env python3
@@ -775,11 +749,11 @@ Run it again:
 
 The terminal now stays open (spinning). Press `Ctrl + C` to exit cleanly.
 
-### 3. Install & Run with `ros2 run`
+#### 3. Install & Run with `ros2 run`
 
 Register an executable entry point in `setup.py` so ROS 2 can install and launch the node from anywhere via `ros2 run`.
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
 
 ```python
 from setuptools import find_packages, setup
@@ -835,11 +809,11 @@ Press `Ctrl + C` to stop the node.
 > - **Executable name:** `py_node` (registered in `setup.py`, passed to `ros2 run`)
 > - **Node name:** `py_test` (defined in code, printed in `[py_test]` logs)
 
-### 4. Refactor to Object-Oriented Programming (OOP)
+#### 4. Refactor to Object-Oriented Programming (OOP)
 
 Writing nodes as classes inheriting from `rclpy.node.Node` is the official ROS 2 best practice and keeps growing nodes scalable.
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
 
 ```python
 #!/usr/bin/env python3
@@ -880,11 +854,11 @@ ros2 run my_py_pkg py_node
 [INFO] [1700000000.123456789] [py_test]: Hello world
 ```
 
-### 5. Add a Periodic Timer & Counter (Final Code)
+#### 5. Add a Periodic Timer & Counter (Final Code)
 
 Add a `counter_` attribute and a `1.0` second timer using `self.create_timer(1.0, self.timer_callback)` (passing the method reference without parentheses). When `rclpy.spin(node)` runs, it executes `timer_callback` every second.
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
 
 ```python
 #!/usr/bin/env python3
@@ -938,11 +912,11 @@ Press `Ctrl + C` to stop the node.
 
 ---
 
-## Create & Run a C++ Node
+### Create & Run a C++ Node
 
 Follow the same incremental workflow in `my_cpp_pkg`. Unlike Python, C++ must be compiled via `CMakeLists.txt` before running.
 
-### 1. Minimal Hello World Node & `CMakeLists.txt`
+#### 1. Minimal Hello World Node & `CMakeLists.txt`
 
 Create `my_first_node.cpp` inside `~/ros2_ws/src/my_cpp_pkg/src/`:
 
@@ -951,7 +925,7 @@ cd ~/ros2_ws/src/my_cpp_pkg/src
 touch my_first_node.cpp
 ```
 
-#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -971,7 +945,7 @@ int main(int argc, char **argv)
 
 Next, register and install the `cpp_node` executable in `CMakeLists.txt` (removing the optional `if(BUILD_TESTING)` block for clarity).
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
 
 ```cmake
 cmake_minimum_required(VERSION 3.8)
@@ -1017,11 +991,11 @@ ros2 run my_cpp_pkg cpp_node
 
 Notice again the three separate identifiers: file (`my_first_node.cpp`), executable (`cpp_node`), and node name (`cpp_test`).
 
-### 2. Keep the Node Alive with `rclcpp::spin()`
+#### 2. Keep the Node Alive with `rclcpp::spin()`
 
 Add `rclcpp::spin(node);` before `rclcpp::shutdown();`.
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -1054,11 +1028,11 @@ ros2 run my_cpp_pkg cpp_node
 
 The node stays alive until you press `Ctrl + C`.
 
-### 3. Refactor to Object-Oriented Programming (OOP)
+#### 3. Refactor to Object-Oriented Programming (OOP)
 
 Define `class MyNode : public rclcpp::Node`, call the parent constructor `Node("cpp_test")`, and instantiate it with `std::make_shared<MyNode>()`.
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -1099,11 +1073,11 @@ ros2 run my_cpp_pkg cpp_node
 [INFO] [1700000000.123456789] [cpp_test]: Hello world
 ```
 
-### 4. Add a Wall Timer & Counter (Final Code)
+#### 4. Add a Wall Timer & Counter (Final Code)
 
 Add private members `rclcpp::TimerBase::SharedPtr timer_;` and `int counter_;`, initialize `counter_(0)`, and bind `timerCallback` to `this->create_wall_timer(...)`. No edits to `CMakeLists.txt` are needed since the source path and executable name did not change.
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/my_first_node.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -1161,7 +1135,7 @@ Press `Ctrl + C` to stop the node.
 
 ---
 
-## ROS 2 Client Libraries (rcl, rclcpp, rclpy)
+### ROS 2 Client Libraries (rcl, rclcpp, rclpy)
 
 Both `rclcpp` and `rclpy` are built on top of `rcl` (ROS Client Library), a pure C library that exposes core ROS 2 functionality and bridges to the underlying DDS (Data Distribution Service) middleware handling inter-node communication.
 
@@ -1178,11 +1152,11 @@ Because both `rclcpp` and `rclpy` share the same `rcl` foundation, nodes written
 
 ---
 
-## OOP Node Templates (Python & C++)
+### OOP Node Templates (Python & C++)
 
 Use these reusable OOP templates whenever creating a new node—just update the class name and node name marked with `MODIFY NAME`.
 
-### Python OOP Node Template (`template_python_node.py`)
+#### Python OOP Node Template (`template_python_node.py`)
 
 ```python
 #!/usr/bin/env python3
@@ -1206,7 +1180,7 @@ if __name__ == "__main__":
     main()
 ```
 
-### C++ OOP Node Template (`template_cpp_node.cpp`)
+#### C++ OOP Node Template (`template_cpp_node.cpp`)
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -1233,11 +1207,13 @@ int main(int argc, char **argv)
 
 ---
 
-## Introspecting Nodes with ROS 2 CLI
+## ROS 2 Node CLI, Remapping & Visualization
+
+### Introspecting Nodes with ROS 2 CLI
 
 Once your nodes are built and installed in `~/ros2_ws/install`, the `ros2` CLI lets you launch executables and inspect active nodes at runtime.
 
-### 1. Verify Environment Sourcing & Autocompletion
+#### 1. Verify Environment Sourcing & Autocompletion
 
 Confirm `~/.bashrc` sources both the global ROS 2 installation and your workspace (in that order):
 
@@ -1264,7 +1240,7 @@ ros2 run my_cpp_pkg cpp_node
 
 > If `ros2 run my_py_pkg py_node` fails with `Package 'my_py_pkg' not found`, your terminal has not sourced `~/ros2_ws/install/setup.bash`. Either add it to `~/.bashrc` (and open a new terminal) or run `source ~/ros2_ws/install/setup.bash` after building new packages.
 
-### 2. List Running Nodes (`ros2 node list`)
+#### 2. List Running Nodes (`ros2 node list`)
 
 Open a split-pane terminal (e.g., Terminator) to run nodes alongside inspection commands. First check `ros2 node list` with nothing running:
 
@@ -1315,7 +1291,7 @@ ros2 node list
 /py_test
 ```
 
-### 3. Inspect a Node (`ros2 node info`)
+#### 3. Inspect a Node (`ros2 node info`)
 
 Pass a node name (including its leading `/`) to `ros2 node info` to inspect its publishers, subscribers, services, and actions:
 
@@ -1351,11 +1327,11 @@ Every ROS 2 node automatically exposes default logging (`/rosout`) and parameter
 
 ---
 
-## Renaming Nodes at Runtime (Remapping)
+### Renaming Nodes at Runtime (Remapping)
 
 If you need multiple instances of the same executable (for example, five instances of a `temperature_sensor` node), each running node must have a unique name.
 
-### 1. Observe Duplicate Node Name Warnings
+#### 1. Observe Duplicate Node Name Warnings
 
 Launch `py_node` in two terminals at the same time:
 
@@ -1381,7 +1357,7 @@ WARNING: Be aware that there are nodes in the graph that share an exact name, wh
 /py_test
 ```
 
-### 2. Remap the Node Name with `--ros-args -r`
+#### 2. Remap the Node Name with `--ros-args -r`
 
 Use `--ros-args` (only once per command) followed by `-r` (short for `--remap`) and `__node:=<new_name>` to override the node name at runtime without editing or recompiling code:
 
@@ -1437,7 +1413,7 @@ Stop the running nodes with `Ctrl + C`.
 
 ---
 
-## Colcon Build Options & Symlink Install
+### Colcon Build Options & Symlink Install
 
 Always run `colcon build` from the workspace root (`~/ros2_ws`), never inside `~/ros2_ws/src` or a package folder.
 
@@ -1447,7 +1423,7 @@ Always run `colcon build` from the workspace root (`~/ros2_ws`), never inside `~
 | `colcon build --packages-select my_cpp_pkg`                  | Builds only the listed package(s) (space-separated)                      |
 | `colcon build --packages-select my_py_pkg --symlink-install` | Links Python executables in `install/` back to `src/` for fast iteration |
 
-### Faster Python Iteration with `--symlink-install`
+#### Faster Python Iteration with `--symlink-install`
 
 Normally, every code change requires **Build → Source → Run**. With `--symlink-install`, `ros2 run` executes your Python file directly from `~/ros2_ws/src`, letting you edit and re-run without rebuilding.
 
@@ -1475,7 +1451,7 @@ ros2 run my_py_pkg py_node
 
 3. Stop the node (`Ctrl + C`), make a small edit to `my_first_node.py` (e.g., change `"Hello "` to `"Hello there "` and save), then re-run without running `colcon build`:
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/my_first_node.py`
 
 ```python
     def timer_callback(self):
@@ -1501,11 +1477,11 @@ _(Revert `my_first_node.py` back to `"Hello "` when done testing.)_
 
 ---
 
-## Visualizing the Node Graph with `rqt_graph`
+### Visualizing the Node Graph with `rqt_graph`
 
 **`rqt`** is ROS 2's GUI introspection suite (launch `rqt` and open Plugins → Introspection → Node Graph), or launch the node graph directly with `rqt_graph`.
 
-### 1. Launch `rqt_graph` & Add Nodes Incrementally
+#### 1. Launch `rqt_graph` & Add Nodes Incrementally
 
 In **Terminal 1**, start `rqt_graph` (with no nodes running, the canvas is empty):
 
@@ -1529,7 +1505,7 @@ ros2 run my_cpp_pkg cpp_node
 
 - Both `/py_test` and `/cpp_test` now appear side by side.
 
-### 2. Inspect Hidden Debug Nodes
+#### 2. Inspect Hidden Debug Nodes
 
 Uncheck **Debug** in the `rqt_graph` filter bar and refresh:
 
@@ -1538,13 +1514,13 @@ Uncheck **Debug** in the `rqt_graph` filter bar and refresh:
 
 ---
 
-## Experimenting with `turtlesim`
+### Experimenting with `turtlesim`
 
 `turtlesim` is a lightweight 2D robot simulator included with `ros-jazzy-desktop`.
 
 > If `turtlesim` is not found, install it with `sudo apt install -y ros-jazzy-turtlesim`.
 
-### 1. Start the Simulator & Keyboard Teleop
+#### 1. Start the Simulator & Keyboard Teleop
 
 In **Terminal 1**, launch the `turtlesim_node` GUI:
 
@@ -1575,7 +1551,7 @@ Use G|B|V|C|D|E|R|T keys to rotate to absolute orientations. 'F' to cancel a rot
 'Q' to quit.
 ```
 
-### 2. Inspect Communication in `rqt_graph`
+#### 2. Inspect Communication in `rqt_graph`
 
 In **Terminal 3**, open `rqt_graph`:
 
@@ -1587,7 +1563,7 @@ Switch between **Nodes only** and **Nodes/Topics** in the top dropdown and click
 
 - `/teleop_turtle` sends velocity messages to `/turtlesim` over the `/turtle1/cmd_vel` topic whenever you press arrow keys.
 
-### 3. Rename `turtlesim` at Runtime
+#### 3. Rename `turtlesim` at Runtime
 
 Stop `turtlesim_node` (`Ctrl + C` in Terminal 1) and relaunch it with a remapped node name:
 
@@ -1599,13 +1575,13 @@ Click **Refresh** in `rqt_graph`—the simulator node now appears as `/my_turtle
 
 ---
 
-## Activity: Multi-Node Graph with Remapping
+### Activity: Multi-Node Graph with Remapping
 
 Recreate the 4-node graph shown below using `my_py_pkg`, `my_cpp_pkg`, `turtlesim`, and `rqt_graph`:
 
 ![ROS 2 Multi-Node rqt_graph Activity](images/nodes-graph.png "ROS 2 Multi-Node rqt_graph Activity")
 
-### Target Nodes
+#### Target Nodes
 
 | Terminal   | Package      | Executable          | Target Node Name                                          |
 | ---------- | ------------ | ------------------- | --------------------------------------------------------- |
@@ -1614,7 +1590,7 @@ Recreate the 4-node graph shown below using `my_py_pkg`, `my_cpp_pkg`, `turtlesi
 | Terminal 3 | `turtlesim`  | `turtlesim_node`    | `/donatello`                                              |
 | Terminal 4 | `turtlesim`  | `turtle_teleop_key` | `/teleop_turtle` (default)                                |
 
-### Step-by-Step Solution
+#### Step-by-Step Solution
 
 Run each node in its own terminal, verifying incrementally in `rqt_graph` (**Terminal 5**) as you go:
 
@@ -1639,7 +1615,9 @@ Press arrow keys in Terminal 4 to verify the turtle moves in the `/donatello` wi
 
 ---
 
-## What is a ROS 2 Topic?
+## ROS 2 Topics, Pub/Sub & Bags
+
+### What is a ROS 2 Topic?
 
 According to the ROS 2 documentation, a **topic** is a named bus over which nodes exchange messages. Think of it like a radio frequency:
 
@@ -1647,7 +1625,7 @@ According to the ROS 2 documentation, a **topic** is a named bus over which node
 - A **subscriber** listens to that topic to receive the stream (like a phone or car stereo tuned to `98.7` and decoding FM).
 - Both sides must agree on the **topic name** and the **message type** (an FM receiver cannot decode an AM broadcast).
 
-### Core Characteristics
+#### Core Characteristics
 
 | Property              | Description                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -1660,11 +1638,11 @@ According to the ROS 2 documentation, a **topic** is a named bus over which node
 
 ---
 
-## Write a Python Publisher
+### Write a Python Publisher
 
 We will build a `robot_news_station` node in `my_py_pkg` incrementally: inspect the built-in message interface, add the package dependency, publish `"Hello"` twice per second, verify it from the CLI, and then update it with a configurable robot name.
 
-### 1. Create the File & Start from the OOP Template
+#### 1. Create the File & Start from the OOP Template
 
 Create `robot_news_station.py` inside `~/ros2_ws/src/my_py_pkg/my_py_pkg/` and make it executable so `--symlink-install` works:
 
@@ -1676,7 +1654,7 @@ chmod +x robot_news_station.py
 
 Copy the Python OOP node template into `robot_news_station.py` and rename the class to `RobotNewsStationNode` and the node name to `"robot_news_station"`.
 
-#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
 
 ```python
 #!/usr/bin/env python3
@@ -1700,7 +1678,7 @@ if __name__ == "__main__":
     main()
 ```
 
-### 2. Inspect the `String` Interface & Add Dependency
+#### 2. Inspect the `String` Interface & Add Dependency
 
 Every topic needs a name and a message type. Inspect the pre-installed `String` message from `example_interfaces`:
 
@@ -1721,18 +1699,18 @@ string data
 
 The message has a single field named `data` of type `string`. Because `robot_news_station.py` will import from `example_interfaces`, add `<depend>example_interfaces</depend>` to `package.xml`.
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/package.xml`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/package.xml`
 
 ```xml
   <depend>rclpy</depend>
   <depend>example_interfaces</depend>
 ```
 
-### 3. Add the Publisher, Timer & Startup Log
+#### 3. Add the Publisher, Timer & Startup Log
 
 Import `String` from `example_interfaces.msg`, create a publisher on `"robot_news"` with a queue size (buffer) of `10`, add a `publish_news` method, trigger it every `0.5` seconds (2 Hz) with `create_timer`, and log a startup message at the end of `__init__`.
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
 
 ```python
 #!/usr/bin/env python3
@@ -1767,7 +1745,7 @@ if __name__ == "__main__":
 
 Register the `robot_news_station` executable in `setup.py`:
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
 
 ```python
     entry_points={
@@ -1778,7 +1756,7 @@ Register the `robot_news_station` executable in `setup.py`:
     },
 ```
 
-### 4. Build, Run & Verify Output with ROS 2 CLI
+#### 4. Build, Run & Verify Output with ROS 2 CLI
 
 Build `my_py_pkg` with `--symlink-install` and source the workspace:
 
@@ -1820,11 +1798,11 @@ data: Hello
 
 > Notice that ROS 2 automatically prepends `/` to `"robot_news"` at runtime (`/robot_news`). If you stop Terminal 1 (`Ctrl + C`), `ros2 topic echo` stops printing immediately.
 
-### 5. Add a `robot_name_` Attribute (Final Code)
+#### 5. Add a `robot_name_` Attribute (Final Code)
 
 Replace the hardcoded `"Hello"` string with an instance attribute `self.robot_name_ = "C3PO"` and construct the news broadcast message.
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
 
 ```python
 #!/usr/bin/env python3
@@ -1880,11 +1858,11 @@ Stop both terminals with `Ctrl + C`.
 
 ---
 
-## Write a Python Subscriber
+### Write a Python Subscriber
 
 Now create a `smartphone` node in `my_py_pkg` that subscribes to `/robot_news` and prints incoming messages.
 
-### 1. Create the File & Write the Subscriber Node
+#### 1. Create the File & Write the Subscriber Node
 
 Create `smartphone.py` and make it executable:
 
@@ -1896,7 +1874,7 @@ chmod +x smartphone.py
 
 A subscriber does not control when messages arrive, so we register a callback (`self.callback_robot_news`) inside `self.create_subscription(...)` using the exact same message type (`String`) and topic name (`"robot_news"`). Prefixing subscriber callbacks with `callback_` helps distinguish them from regular methods.
 
-#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/smartphone.py`
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/smartphone.py`
 
 ```python
 #!/usr/bin/env python3
@@ -1928,11 +1906,11 @@ if __name__ == "__main__":
 
 > `example_interfaces` is already listed in `~/ros2_ws/src/my_py_pkg/package.xml`, so no dependency edit is needed.
 
-### 2. Register in `setup.py`, Build & Test Communication
+#### 2. Register in `setup.py`, Build & Test Communication
 
 Add the `smartphone` entry point to `setup.py`:
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
 
 ```python
     entry_points={
@@ -1981,11 +1959,11 @@ Stopping Terminal 2 (`Ctrl + C`) pauses messages in Terminal 1; restarting Termi
 
 ---
 
-## Write a C++ Publisher
+### Write a C++ Publisher
 
 Implement the same `robot_news_station` publisher in `my_cpp_pkg` to see the `rclcpp` equivalent and test cross-language communication with the Python subscriber.
 
-### 1. Create `robot_news_station.cpp`
+#### 1. Create `robot_news_station.cpp`
 
 Create the file inside `~/ros2_ws/src/my_cpp_pkg/src/`:
 
@@ -1996,7 +1974,7 @@ touch robot_news_station.cpp
 
 Start from `template_cpp_node.cpp`, include `"example_interfaces/msg/string.hpp"` (lowercase filename), declare a `rclcpp::Publisher<example_interfaces::msg::String>::SharedPtr`, and use `using namespace std::chrono_literals;` so `0.5s` can be passed directly to `create_wall_timer`.
 
-#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/robot_news_station.cpp`
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/robot_news_station.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -2037,11 +2015,11 @@ int main(int argc, char **argv)
 }
 ```
 
-### 2. Update `package.xml` & `CMakeLists.txt`
+#### 2. Update `package.xml` & `CMakeLists.txt`
 
 Add `example_interfaces` to `my_cpp_pkg/package.xml`:
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/package.xml`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/package.xml`
 
 ```xml
   <depend>rclcpp</depend>
@@ -2050,7 +2028,7 @@ Add `example_interfaces` to `my_cpp_pkg/package.xml`:
 
 Find `example_interfaces`, register the `robot_news_station` executable, link its dependencies, and add it to `install(TARGETS ...)` in `CMakeLists.txt`:
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
 
 ```cmake
 cmake_minimum_required(VERSION 3.8)
@@ -2080,7 +2058,7 @@ install(TARGETS
 ament_package()
 ```
 
-### 3. Build & Test Cross-Language Communication
+#### 3. Build & Test Cross-Language Communication
 
 Compile `my_cpp_pkg` and source the workspace:
 
@@ -2124,11 +2102,11 @@ Stop both terminals with `Ctrl + C`.
 
 ---
 
-## Write a C++ Subscriber
+### Write a C++ Subscriber
 
 Now write the C++ `smartphone` subscriber in `my_cpp_pkg` to complete the C++ pair.
 
-### 1. Create `smartphone.cpp`
+#### 1. Create `smartphone.cpp`
 
 ```bash
 cd ~/ros2_ws/src/my_cpp_pkg/src
@@ -2140,7 +2118,7 @@ Notice two key `rclcpp` details for subscriptions:
 - The callback takes `const example_interfaces::msg::String::SharedPtr msg` and uses `->` (`msg->data.c_str()`) to pass a C-style string to `RCLCPP_INFO`.
 - `std::bind` requires placeholder `_1` (via `using namespace std::placeholders;`) because the callback accepts one argument.
 
-#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/smartphone.cpp`
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/smartphone.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -2178,11 +2156,11 @@ int main(int argc, char **argv)
 }
 ```
 
-### 2. Update `CMakeLists.txt`, Build & Test
+#### 2. Update `CMakeLists.txt`, Build & Test
 
 `example_interfaces` is already in `package.xml` and `find_package(...)`, so add the `smartphone` executable and install target to `CMakeLists.txt`:
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
 
 ```cmake
 add_executable(smartphone src/smartphone.cpp)
@@ -2230,7 +2208,7 @@ Now run either the C++ publisher (`ros2 run my_cpp_pkg robot_news_station`) or t
 
 ---
 
-## Introspecting Topics with ROS 2 CLI
+### Introspecting Topics with ROS 2 CLI
 
 Start the publisher in **Terminal 1** so we have an active topic to inspect:
 
@@ -2250,7 +2228,7 @@ Run the following `ros2 topic` commands in **Terminal 2** (keep Terminal 1 runni
 | `ros2 topic bw /robot_news`                         | Measure average bandwidth usage (B/s)                          |
 | `ros2 topic pub -r <rate> <topic> <type> <yaml>`    | Publish messages directly from the terminal                    |
 
-### 1. List & Inspect Topic Metadata
+#### 1. List & Inspect Topic Metadata
 
 ```bash
 ros2 topic list
@@ -2282,7 +2260,7 @@ Subscription count: 0
 
 Running `ros2 topic echo /robot_news` in another terminal acts as a temporary subscriber (`Subscription count` increases to `1` while `echo` is active).
 
-### 2. Measure Publishing Rate (`hz`) & Bandwidth (`bw`)
+#### 2. Measure Publishing Rate (`hz`) & Bandwidth (`bw`)
 
 ```bash
 ros2 topic hz /robot_news
@@ -2309,7 +2287,7 @@ average: 118B/s
 	mean: 59.00B min: 59.00B max: 59.00B window: 4
 ```
 
-### 3. Publish from the Terminal (`ros2 topic pub`)
+#### 3. Publish from the Terminal (`ros2 topic pub`)
 
 You can publish simple messages directly from the terminal in **Terminal 2** at 5 Hz (`-r 5`) using YAML syntax inside double quotes:
 
@@ -2321,13 +2299,13 @@ If you run `ros2 topic echo /robot_news` in **Terminal 3**, you will see interle
 
 ---
 
-## Remapping Topics at Runtime
+### Remapping Topics at Runtime
 
 Just as `__node:=<new_name>` overrides a node name without recompiling, `-r <old_topic>:=<new_topic>` overrides any topic name passed to `create_publisher` or `create_subscription`.
 
 > Pass `--ros-args` **only once** per `ros2 run` command, followed by one `-r` flag per remapping.
 
-### 1. Remap Both the Node Name and Topic Name
+#### 1. Remap Both the Node Name and Topic Name
 
 Start `robot_news_station` with node name `my_station` and topic `abc`:
 
@@ -2353,7 +2331,7 @@ ros2 topic list
 /rosout
 ```
 
-### 2. Match a Subscriber by Remapping Its Topic
+#### 2. Match a Subscriber by Remapping Its Topic
 
 Running `ros2 run my_py_pkg smartphone` without remapping receives nothing because it listens on `/robot_news`, while `/my_station` publishes on `/abc`. Remap the subscriber's topic to match:
 
@@ -2373,11 +2351,11 @@ Stop both nodes with `Ctrl + C`.
 
 ---
 
-## Monitoring Topics with `rqt_graph`
+### Monitoring Topics with `rqt_graph`
 
 Use `rqt_graph` to visualize multi-publisher, multi-subscriber, and multi-topic pipelines in real time.
 
-### 1. Start `rqt_graph` & Build a Many-to-Many Graph
+#### 1. Start `rqt_graph` & Build a Many-to-Many Graph
 
 Launch `rqt_graph` in **Terminal 1**, select **Nodes/Topics (all)** from the top-left dropdown, and uncheck **Dead sinks** and **Leaf topics** so every active topic box remains visible:
 
@@ -2407,7 +2385,7 @@ ros2 run my_cpp_pkg smartphone --ros-args -r __node:=smartphone_2
 
 Click **Refresh** in `rqt_graph`—`/robot_news_station`, `/station_2`, and `/station_3` all feed into `/robot_news`, and both `/smartphone` and `/smartphone_2` receive messages from all three publishers.
 
-### 2. Add an Isolated Second Topic (`/my_news`)
+#### 2. Add an Isolated Second Topic (`/my_news`)
 
 Start a fourth publisher and a third subscriber remapped to `/my_news`:
 
@@ -2423,11 +2401,11 @@ Refresh `rqt_graph`: `/station_4` → `/my_news` → `/smartphone_3` appears as 
 
 ---
 
-## Experimenting with Topics in `turtlesim`
+### Experimenting with Topics in `turtlesim`
 
 Combine `rqt_graph`, `ros2 node`, `ros2 topic`, and `ros2 interface` to reverse-engineer and control `turtlesim`.
 
-### 1. Discover the Control Topic & Message Structure
+#### 1. Discover the Control Topic & Message Structure
 
 Launch the simulator and keyboard teleop in separate terminals:
 
@@ -2476,7 +2454,7 @@ Vector3  angular
 	float64 z
 ```
 
-### 2. Drive the Turtle in a Circle via `ros2 topic pub`
+#### 2. Drive the Turtle in a Circle via `ros2 topic pub`
 
 In a 2D plane (`turtlesim`), `linear.x` controls forward/backward speed and `angular.z` controls rotation around the vertical axis (omitted fields default to `0.0`). Stop `turtle_teleop_key` (`Ctrl + C` in Terminal 2) and publish a constant `Twist` command at 2 Hz from **Terminal 2**:
 
@@ -2488,7 +2466,7 @@ The turtle immediately begins driving in a continuous circle. Press `Ctrl + C` i
 
 ---
 
-## Activity: Number Publisher & Counter Pipeline
+### Activity: Number Publisher & Counter Pipeline
 
 Build the two-node, two-topic data pipeline shown below—first in Python (incrementally), and then review the equivalent C++ implementation.
 
@@ -2497,7 +2475,7 @@ Build the two-node, two-topic data pipeline shown below—first in Python (incre
 - `/number_publisher` publishes a constant integer (`2`) every `1.0` second on `/number` (`example_interfaces/msg/Int64`).
 - `/number_counter` subscribes to `/number`, adds each received value to a running `counter_`, and publishes the updated total on `/number_count` (`example_interfaces/msg/Int64`).
 
-### 1. Inspect `Int64` & Build `number_publisher.py` (Step 1)
+#### 1. Inspect `Int64` & Build `number_publisher.py` (Step 1)
 
 Check the `Int64` message definition:
 
@@ -2519,7 +2497,7 @@ touch number_publisher.py
 chmod +x number_publisher.py
 ```
 
-#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_publisher.py`
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_publisher.py`
 
 ```python
 #!/usr/bin/env python3
@@ -2554,7 +2532,7 @@ if __name__ == "__main__":
 
 Add `number_publisher` to `setup.py`, build with `--symlink-install`, and validate `/number` before writing the subscriber:
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
 
 ```python
     entry_points={
@@ -2591,7 +2569,7 @@ data: 2
 ---
 ```
 
-### 2. Build & Verify `number_counter.py` Incrementally (Step 2)
+#### 2. Build & Verify `number_counter.py` Incrementally (Step 2)
 
 Create `number_counter.py` and make it executable:
 
@@ -2603,7 +2581,7 @@ chmod +x number_counter.py
 
 First verify the subscriber alone by logging incoming values (converting `msg.data` with `str(msg.data)`—passing a raw `int` to `get_logger().info(...)` raises a `TypeError`):
 
-#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_counter.py`
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_counter.py`
 
 ```python
 #!/usr/bin/env python3
@@ -2635,7 +2613,7 @@ if __name__ == "__main__":
 
 Register `number_counter` in `setup.py`, build once with `--symlink-install`, source, and verify `2` is printed every second while `number_publisher` runs:
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
 
 ```python
     entry_points={
@@ -2666,7 +2644,7 @@ ros2 run my_py_pkg number_counter
 
 Now update `number_counter.py` to accumulate `self.counter_` and publish it onto `"number_count"` directly from `callback_number` (no timer needed—publishing is driven by incoming `/number` messages):
 
-#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_counter.py`
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_counter.py`
 
 ```python
 #!/usr/bin/env python3
@@ -2728,11 +2706,11 @@ data: 6
 
 Launch `rqt_graph` (**Nodes/Topics (all)**, uncheck **Dead sinks** and **Leaf topics**) to confirm the pipeline matches `/number_publisher` → `/number` → `/number_counter` → `/number_count`.
 
-### 3. Complete C++ Solution (`my_cpp_pkg`)
+#### 3. Complete C++ Solution (`my_cpp_pkg`)
 
 Below are the equivalent C++ nodes (`number_publisher.cpp`, `number_counter.cpp`) and `CMakeLists.txt` entries.
 
-#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/number_publisher.cpp`
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/number_publisher.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -2774,7 +2752,7 @@ int main(int argc, char **argv)
 }
 ```
 
-#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/number_counter.cpp`
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/number_counter.cpp`
 
 ```cpp
 #include "rclcpp/rclcpp.hpp"
@@ -2816,7 +2794,7 @@ int main(int argc, char **argv)
 }
 ```
 
-#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
 
 ```cmake
 add_executable(number_publisher src/number_publisher.cpp)
@@ -2858,11 +2836,11 @@ Stop all nodes with `Ctrl + C`.
 
 ---
 
-## Recording & Replaying Topic Data with `ros2 bag`
+### Recording & Replaying Topic Data with `ros2 bag`
 
 `ros2 bag` records live topic streams to disk and replays them later with exact timing—ideal for debugging field tests (e.g., rainy outdoor sensor data) offline without needing the robot running.
 
-### 1. Record a Topic
+#### 1. Record a Topic
 
 Start `number_publisher` (**Terminal 1**) and `number_counter` (**Terminal 2**), then create a dedicated `~/bags` directory in **Terminal 3** and record `/number_count`:
 
@@ -2895,7 +2873,7 @@ ros2 bag record -a -o test3
 
 > `ros2 bag record -o <name>` fails if a folder with that name already exists—use a new name (e.g., `test1`, `test2`) for each recording.
 
-### 2. Inspect Bag Metadata (`ros2 bag info`)
+#### 2. Inspect Bag Metadata (`ros2 bag info`)
 
 View bag details cleanly without opening `metadata.yaml` manually:
 
@@ -2916,7 +2894,7 @@ Topic information: Topic: /number_count | Type: example_interfaces/msg/Int64 | C
                    Topic: /number | Type: example_interfaces/msg/Int64 | Count: 9 | ...
 ```
 
-### 3. Replay Recorded Data (`ros2 bag play`)
+#### 3. Replay Recorded Data (`ros2 bag play`)
 
 Stop `number_publisher` and `number_counter` (`Ctrl + C` in Terminals 1 and 2) so no live nodes are publishing. Then echo `/number_count` in **Terminal 1** and replay your bag in **Terminal 2**:
 
