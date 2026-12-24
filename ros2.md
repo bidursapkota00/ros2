@@ -10,6 +10,7 @@
 2. [Workspaces, Packages & ROS 2 Nodes](#workspaces-packages--ros-2-nodes)
 3. [ROS 2 Node CLI, Remapping & Visualization](#ros-2-node-cli-remapping--visualization)
 4. [ROS 2 Topics, Pub/Sub & Bags](#ros-2-topics-pubsub--bags)
+5. [ROS 2 Services](#ros-2-services)
 
 ---
 
@@ -2919,3 +2920,1323 @@ data: 184
 ```
 
 `ros2 bag play` reproduces the exact values and timing captured during the original recording session and exits automatically once playback completes.
+
+---
+
+## ROS 2 Services
+
+### What is a ROS 2 Service?
+
+While topics provide continuous, unidirectional data streams, a **ROS 2 service** implements a **client-server** request/response communication pattern—ideal for discrete actions or computations (such as toggling an LED, enabling a motor, or computing inverse kinematics).
+
+Think of a service like an online HTTP weather endpoint: a client sends a request (e.g., a location) to a URL (the service name), and the server processes it and sends back a structured response (e.g., the weather forecast).
+
+![ROS 2 Services Battery and LED Panel Architecture](images/services.png "ROS 2 Services Battery and LED Panel Architecture")
+
+In the robotics example above:
+
+- The **LED panel node** hosts a **service server** named `set_led` that waits for incoming requests to power LEDs on or off.
+- The **Battery node** hosts a **service client** for `set_led`. When the battery drops low, it sends a request (`LED number: 3, state: on`); the LED panel node turns on LED 3 and replies with a response (`Success: true`). Later, once recharged, the battery node sends another request to turn LED 3 off.
+- Both nodes remain decoupled—neither knows about the other's internal implementation, only the shared service name and interface.
+
+#### Core Characteristics
+
+| Property            | Description                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Client / Server     | One-to-one interaction per call: a client sends a **request** message and receives a **response** message back.          |
+| Pair of Messages    | Defined by a service name and a `.srv` interface containing two message sections (request and response) separated by `---`. |
+| Synchronous / Async | Clients can block synchronously or (recommended in ROS 2) send asynchronously and handle the reply via a future/callback. |
+| Single Server Rule  | A service can have **many clients**, but should have **only one server** advertising a given service name.               |
+| Naming Convention   | Use action **verbs** for service names (e.g., `set_led`, `add_two_ints`, `reset_counter`, `enable_motor`).               |
+| Language Agnostic   | Implemented via `rclpy` (Python) and `rclcpp` (C++)—Python clients work seamlessly with C++ servers and vice versa.      |
+
+---
+
+### Write a Python Service Server
+
+We will build an `add_two_ints_server` node in `my_py_pkg` using the built-in `example_interfaces/srv/AddTwoInts` interface, and verify it directly from the terminal with `ros2 service call`.
+
+#### 1. Inspect the `AddTwoInts` Service Interface
+
+Before writing code, inspect the service definition (`srv` instead of `msg`):
+
+```bash
+ros2 interface show example_interfaces/srv/AddTwoInts
+```
+
+**Expected output:**
+
+```text
+int64 a
+int64 b
+---
+int64 sum
+```
+
+The three dashes (`---`) separate the **request** (`int64 a`, `int64 b`) sent by the client from the **response** (`int64 sum`) returned by the server.
+
+> `example_interfaces` is already listed in `~/ros2_ws/src/my_py_pkg/package.xml`, so no `package.xml` edit is required.
+
+#### 2. Create `add_two_ints_server.py`
+
+Create the file inside `~/ros2_ws/src/my_py_pkg/my_py_pkg/` and make it executable:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch add_two_ints_server.py
+chmod +x add_two_ints_server.py
+```
+
+Start from the Python OOP node template, import `AddTwoInts` from `example_interfaces.srv`, create the server with `self.create_service(...)`, and implement `callback_add_two_ints(self, request, response)`.
+
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/add_two_ints_server.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.srv import AddTwoInts
+
+class AddTwoIntsServerNode(Node):
+    def __init__(self):
+        super().__init__("add_two_ints_server")
+        self.server_ = self.create_service(
+            AddTwoInts, "add_two_ints", self.callback_add_two_ints)
+        self.get_logger().info("Add Two Ints server has been started.")
+
+    def callback_add_two_ints(self, request: AddTwoInts.Request, response: AddTwoInts.Response):
+        response.sum = request.a + request.b
+        self.get_logger().info(str(request.a) + " + " +
+                               str(request.b) + " = " + str(response.sum))
+        return response
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = AddTwoIntsServerNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+> Always end a Python service callback with `return response`. Forgetting to return the `response` object raises an exception as soon as a client sends a request.
+
+#### 3. Register in `setup.py`, Build & Test from CLI
+
+Register `add_two_ints_server` in `setup.py`:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main",
+            "number_publisher = my_py_pkg.number_publisher:main",
+            "number_counter = my_py_pkg.number_counter:main",
+            "add_two_ints_server = my_py_pkg.add_two_ints_server:main"
+        ],
+    },
+```
+
+Build with `--symlink-install` and source the workspace:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+In **Terminal 1**, start the service server:
+
+```bash
+ros2 run my_py_pkg add_two_ints_server
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [1700000000.123456789] [add_two_ints_server]: Add Two Ints server has been started.
+```
+
+In **Terminal 2**, verify the node exposes `/add_two_ints` under `Service Servers` and call it directly from the CLI:
+
+```bash
+ros2 node list
+ros2 node info /add_two_ints_server
+ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 3, b: 7}"
+```
+
+**Expected output (Terminal 2 — `ros2 service call`):**
+
+```text
+waiting for service to become available...
+requester: making request: example_interfaces.srv.AddTwoInts_Request(a=3, b=7)
+
+response:
+example_interfaces.srv.AddTwoInts_Response(sum=10)
+```
+
+**Expected output (Terminal 1 — server log):**
+
+```text
+[INFO] [1700000005.123456789] [add_two_ints_server]: 3 + 7 = 10
+```
+
+Keep **Terminal 1** running (or stop with `Ctrl + C` when done).
+
+---
+
+### Write a Python Service Client (No OOP)
+
+A minimal non-OOP script is ideal for understanding the client lifecycle and serves as a reusable template for testing complex services (including C++ servers) when building the request in YAML from the terminal becomes cumbersome.
+
+#### 1. Wait for the Service First (Incremental Step 1)
+
+Create `add_two_ints_client_no_oop.py` and make it executable:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch add_two_ints_client_no_oop.py
+chmod +x add_two_ints_client_no_oop.py
+```
+
+First implement only client creation and `client.wait_for_service(1.0)` so we can verify startup ordering behavior before sending requests.
+
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/add_two_ints_client_no_oop.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.srv import AddTwoInts
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = Node("add_two_ints_client_no_oop")
+
+    client = node.create_client(AddTwoInts, "add_two_ints")
+    while not client.wait_for_service(1.0):
+        node.get_logger().warn("Waiting for Add Two Ints server...")
+
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Add `add_two_ints_client_no_oop` to `setup.py`, build with `--symlink-install`, and source:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main",
+            "number_publisher = my_py_pkg.number_publisher:main",
+            "number_counter = my_py_pkg.number_counter:main",
+            "add_two_ints_server = my_py_pkg.add_two_ints_server:main",
+            "add_two_ints_client_no_oop = my_py_pkg.add_two_ints_client_no_oop:main"
+        ],
+    },
+```
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+Stop `add_two_ints_server` if running, start the client first in **Terminal 1** to observe the 1-second warning loop, and then start the server in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg add_two_ints_client_no_oop
+
+# Terminal 2 (start a few seconds later)
+ros2 run my_py_pkg add_two_ints_server
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[WARN] [1700000000.123456789] [add_two_ints_client_no_oop]: Waiting for Add Two Ints server...
+[WARN] [1700000001.123456789] [add_two_ints_client_no_oop]: Waiting for Add Two Ints server...
+```
+
+As soon as Terminal 2 starts the server, `wait_for_service(1.0)` returns `True`, the loop exits, and Terminal 1 terminates cleanly. Re-running Terminal 1 while the server is already up exits immediately with no warnings.
+
+#### 2. Send the Async Request & Spin Until Complete (Final Code)
+
+Update `add_two_ints_client_no_oop.py` to build an `AddTwoInts.Request()`, send it via `client.call_async(request)`, spin with `rclpy.spin_until_future_complete(node, future)`, and log `future.result()`.
+
+> Use `call_async()` instead of synchronous `call()`. Calling `call()` directly can block the node from spinning and cause a deadlock where the response is never processed.
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/add_two_ints_client_no_oop.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.srv import AddTwoInts
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = Node("add_two_ints_client_no_oop")
+    
+    client = node.create_client(AddTwoInts, "add_two_ints")
+    while not client.wait_for_service(1.0):
+        node.get_logger().warn("Waiting for Add Two Ints server...")
+
+    request = AddTwoInts.Request()
+    request.a = 3
+    request.b = 8
+
+    future = client.call_async(request)
+    rclpy.spin_until_future_complete(node, future)
+
+    response = future.result()
+    node.get_logger().info(str(request.a) + " + " +
+                            str(request.b) + " = " + str(response.sum))
+
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Re-run directly (no rebuild needed with `--symlink-install`) while `add_two_ints_server` runs in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg add_two_ints_client_no_oop
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [1700000000.125000000] [add_two_ints_client_no_oop]: 3 + 8 = 11
+```
+
+**Expected output (Terminal 2 — server):**
+
+```text
+[INFO] [1700000000.124000000] [add_two_ints_server]: 3 + 8 = 11
+```
+
+---
+
+### Write a Python Service Client (OOP)
+
+Inside a long-lived OOP node that calls `rclpy.spin(node)` (and may also run timers, publishers, or subscribers), you cannot call `rclpy.spin_until_future_complete(...)` because the node is already spinning. Instead, attach a completion callback to the `future` object using `future.add_done_callback(...)`.
+
+#### 1. Create the OOP Client & Register a Done Callback (Incremental Step 1)
+
+Create `add_two_ints_client.py` and make it executable:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch add_two_ints_client.py
+chmod +x add_two_ints_client.py
+```
+
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/add_two_ints_client.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.srv import AddTwoInts
+
+class AddTwoIntsClient(Node):
+    def __init__(self):
+        super().__init__("add_two_ints_client")
+        self.client_ = self.create_client(AddTwoInts, "add_two_ints")
+
+    def call_add_two_ints(self, a, b):
+        while not self.client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for Add Two Ints server...")
+
+        request = AddTwoInts.Request()
+        request.a = a
+        request.b = b
+
+        future = self.client_.call_async(request)
+        future.add_done_callback(self.callback_call_add_two_ints)
+
+    def callback_call_add_two_ints(self, future):
+        response = future.result()
+        self.get_logger().info("Got response: " + str(response.sum))
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = AddTwoIntsClient()
+    node.call_add_two_ints(2, 7)
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Add `add_two_ints_client` to `setup.py`, build with `--symlink-install`, and source:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main",
+            "number_publisher = my_py_pkg.number_publisher:main",
+            "number_counter = my_py_pkg.number_counter:main",
+            "add_two_ints_server = my_py_pkg.add_two_ints_server:main",
+            "add_two_ints_client_no_oop = my_py_pkg.add_two_ints_client_no_oop:main",
+            "add_two_ints_client = my_py_pkg.add_two_ints_client:main"
+        ],
+    },
+```
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+Run `add_two_ints_server` in **Terminal 1** and `add_two_ints_client` in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg add_two_ints_server
+
+# Terminal 2
+ros2 run my_py_pkg add_two_ints_client
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000000.125000000] [add_two_ints_client]: Got response: 9
+```
+
+Notice that `add_two_ints_client` stays alive (`rclpy.spin(node)`) after receiving the response. Stop Terminal 2 with `Ctrl + C`.
+
+#### 2. Pass Extra Context with `functools.partial` & Send Multiple Calls (Final Code)
+
+`future.add_done_callback(...)` only passes `future` to the callback by default. To also access the original `request` inside `callback_call_add_two_ints` without raising an unexpected keyword argument error, wrap the callback with `functools.partial`. Update `add_two_ints_client.py` and call `call_add_two_ints` three times:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/add_two_ints_client.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.srv import AddTwoInts
+from functools import partial
+
+class AddTwoIntsClient(Node):
+    def __init__(self):
+        super().__init__("add_two_ints_client")
+        self.client_ = self.create_client(AddTwoInts, "add_two_ints")
+
+    def call_add_two_ints(self, a, b):
+        while not self.client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for Add Two Ints server...")
+        
+        request = AddTwoInts.Request()
+        request.a = a
+        request.b = b
+
+        future = self.client_.call_async(request)
+        future.add_done_callback(
+            partial(self.callback_call_add_two_ints, request=request))
+
+    def callback_call_add_two_ints(self, future, request):
+        response = future.result()
+        self.get_logger().info(str(request.a) + " + " +
+                               str(request.b) + " = " + str(response.sum))
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = AddTwoIntsClient()
+    node.call_add_two_ints(2, 7)
+    node.call_add_two_ints(1, 4)
+    node.call_add_two_ints(10, 20)
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Re-run **Terminal 2** directly (keep `add_two_ints_server` running in **Terminal 1**):
+
+```bash
+ros2 run my_py_pkg add_two_ints_client
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000000.125000000] [add_two_ints_client]: 2 + 7 = 9
+[INFO] [1700000000.126000000] [add_two_ints_client]: 1 + 4 = 5
+[INFO] [1700000000.127000000] [add_two_ints_client]: 10 + 20 = 30
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+### Write a C++ Service Server
+
+Implement the same `add_two_ints_server` in `my_cpp_pkg` and verify cross-language communication with the Python client.
+
+#### 1. Create `add_two_ints_server.cpp`
+
+```bash
+cd ~/ros2_ws/src/my_cpp_pkg/src
+touch add_two_ints_server.cpp
+```
+
+Notice the key `rclcpp` differences compared to Python:
+
+- Include the lowercase header `"example_interfaces/srv/add_two_ints.hpp"`.
+- The callback returns `void` (not the response)—fill `response->sum` in place and ROS 2 sends it automatically when the function returns.
+- Bind two placeholders (`_1, _2`) in `std::bind` for `request` and `response`.
+
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/add_two_ints_server.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/srv/add_two_ints.hpp"
+
+using namespace std::placeholders;
+
+class AddTwoIntsServerNode : public rclcpp::Node
+{
+public:
+    AddTwoIntsServerNode() : Node("add_two_ints_server")
+    {
+        server_ = this->create_service<example_interfaces::srv::AddTwoInts>(
+            "add_two_ints",
+            std::bind(&AddTwoIntsServerNode::callbackAddTwoInts, this, _1, _2));
+        RCLCPP_INFO(this->get_logger(), "Add Two Ints Service has been started.");
+    }
+
+private:
+    void callbackAddTwoInts(const example_interfaces::srv::AddTwoInts::Request::SharedPtr request,
+                            const example_interfaces::srv::AddTwoInts::Response::SharedPtr response)
+    {
+        response->sum = request->a + request->b;
+        RCLCPP_INFO(this->get_logger(), "%d + %d = %d",
+                    (int)request->a, (int)request->b, (int)response->sum);
+    }
+
+    rclcpp::Service<example_interfaces::srv::AddTwoInts>::SharedPtr server_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<AddTwoIntsServerNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+#### 2. Update `CMakeLists.txt`, Build & Test Cross-Language
+
+`example_interfaces` is already in `my_cpp_pkg/package.xml` and `find_package(...)`, so add the `add_two_ints_server` executable and install target to `CMakeLists.txt`:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+add_executable(add_two_ints_server src/add_two_ints_server.cpp)
+ament_target_dependencies(add_two_ints_server rclcpp example_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  smartphone
+  number_publisher
+  number_counter
+  add_two_ints_server
+  DESTINATION lib/${PROJECT_NAME}
+)
+```
+
+> Build only `my_cpp_pkg` with `--packages-select my_cpp_pkg` so you do not overwrite `my_py_pkg`'s `--symlink-install` setup.
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+Start the **C++ server** in **Terminal 1** and run the **Python client** in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg add_two_ints_server
+
+# Terminal 2
+ros2 run my_py_pkg add_two_ints_client
+```
+
+**Expected output (Terminal 1 — C++ server):**
+
+```text
+[INFO] [1700000000.123456789] [add_two_ints_server]: Add Two Ints Service has been started.
+[INFO] [1700000003.124000000] [add_two_ints_server]: 2 + 7 = 9
+[INFO] [1700000003.124500000] [add_two_ints_server]: 1 + 4 = 5
+[INFO] [1700000003.125000000] [add_two_ints_server]: 10 + 20 = 30
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+### Write a C++ Service Client (No OOP)
+
+Write the standalone non-OOP C++ client script in `my_cpp_pkg`.
+
+#### 1. Create `add_two_ints_client_no_oop.cpp`
+
+```bash
+cd ~/ros2_ws/src/my_cpp_pkg/src
+touch add_two_ints_client_no_oop.cpp
+```
+
+Notice an important C++ API difference: while topic messages are created on the stack (`auto msg = example_interfaces::msg::Int64();`), service client requests must be created as a `std::shared_ptr` via `std::make_shared<...::Request>()` and passed to `client->async_send_request(request)`.
+
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/add_two_ints_client_no_oop.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/srv/add_two_ints.hpp"
+
+using namespace std::chrono_literals;
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<rclcpp::Node>("add_two_ints_client_no_oop");
+    
+    auto client = node->create_client<example_interfaces::srv::AddTwoInts>("add_two_ints");
+    while (!client->wait_for_service(1s))
+    {
+        RCLCPP_WARN(node->get_logger(), "Waiting for the server...");
+    }
+
+    auto request = std::make_shared<example_interfaces::srv::AddTwoInts::Request>();
+    request->a = 6;
+    request->b = 2;
+
+    auto future = client->async_send_request(request);
+    rclcpp::spin_until_future_complete(node, future);
+
+    auto response = future.get();
+    RCLCPP_INFO(node->get_logger(), "%d + %d = %d",
+                (int)request->a, (int)request->b, (int)response->sum);
+
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+#### 2. Update `CMakeLists.txt`, Build & Verify Startup Waiting
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+add_executable(add_two_ints_client_no_oop src/add_two_ints_client_no_oop.cpp)
+ament_target_dependencies(add_two_ints_client_no_oop rclcpp example_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  smartphone
+  number_publisher
+  number_counter
+  add_two_ints_server
+  add_two_ints_client_no_oop
+  DESTINATION lib/${PROJECT_NAME}
+)
+```
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+Start the client **before** the server in **Terminal 1**, then launch `add_two_ints_server` in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg add_two_ints_client_no_oop
+
+# Terminal 2 (start a few seconds later)
+ros2 run my_cpp_pkg add_two_ints_server
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[WARN] [1700000000.123456789] [add_two_ints_client_no_oop]: Waiting for the server...
+[WARN] [1700000001.123456789] [add_two_ints_client_no_oop]: Waiting for the server...
+[INFO] [1700000002.125000000] [add_two_ints_client_no_oop]: 6 + 2 = 8
+```
+
+> For quick one-off testing of a new server, the Python `add_two_ints_client_no_oop.py` script (with `--symlink-install`) is usually faster to iterate on because you can edit the request without recompiling.
+
+---
+
+### Write a C++ Service Client (OOP)
+
+Now embed the C++ service client inside an OOP node (`AddTwoIntsClientNode`) so it can coexist with timers, publishers, and subscribers while `rclcpp::spin(node)` runs.
+
+#### 1. Create `add_two_ints_client.cpp` with a Single Request (Incremental Step 1)
+
+```bash
+cd ~/ros2_ws/src/my_cpp_pkg/src
+touch add_two_ints_client.cpp
+```
+
+Pass a callback directly as the second argument to `client_->async_send_request(request, std::bind(...))`. The callback takes `rclcpp::Client<example_interfaces::srv::AddTwoInts>::SharedFuture future` and reads the reply with `future.get()`.
+
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/add_two_ints_client.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/srv/add_two_ints.hpp"
+
+using namespace std::chrono_literals;
+using namespace std::placeholders;
+
+class AddTwoIntsClientNode : public rclcpp::Node
+{
+public:
+    AddTwoIntsClientNode() : Node("add_two_ints_client")
+    {
+        client_ = this->create_client<example_interfaces::srv::AddTwoInts>("add_two_ints");
+    }
+
+    void callAddTwoInts(int a, int b)
+    {
+        while (!client_->wait_for_service(1s))
+        {
+            RCLCPP_WARN(this->get_logger(), "Waiting for the server...");
+        }
+
+        auto request = std::make_shared<example_interfaces::srv::AddTwoInts::Request>();
+        request->a = a;
+        request->b = b;
+
+        client_->async_send_request(
+            request, std::bind(&AddTwoIntsClientNode::callbackCallAddTwoInts, this, _1));
+    }
+
+private:
+    void callbackCallAddTwoInts(rclcpp::Client<example_interfaces::srv::AddTwoInts>::SharedFuture future)
+    {
+        auto response = future.get();
+        RCLCPP_INFO(this->get_logger(), "Sum: %d", (int)response->sum);
+    }
+
+    rclcpp::Client<example_interfaces::srv::AddTwoInts>::SharedPtr client_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<AddTwoIntsClientNode>();
+    node->callAddTwoInts(10, 5);
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+Update `CMakeLists.txt`, build `my_cpp_pkg`, and source:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+add_executable(add_two_ints_client src/add_two_ints_client.cpp)
+ament_target_dependencies(add_two_ints_client rclcpp example_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  smartphone
+  number_publisher
+  number_counter
+  add_two_ints_server
+  add_two_ints_client_no_oop
+  add_two_ints_client
+  DESTINATION lib/${PROJECT_NAME}
+)
+```
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+Run `add_two_ints_server` in **Terminal 1** and `add_two_ints_client` in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg add_two_ints_server
+
+# Terminal 2
+ros2 run my_cpp_pkg add_two_ints_client
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000000.125000000] [add_two_ints_client]: Sum: 15
+```
+
+#### 2. Send Multiple Requests from the OOP Client (Final Code)
+
+Update `main()` in `add_two_ints_client.cpp` to send three requests while keeping `add_two_ints_server` running in **Terminal 1**:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/add_two_ints_client.cpp`
+
+```cpp
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<AddTwoIntsClientNode>();
+    node->callAddTwoInts(10, 5);
+    node->callAddTwoInts(12, 7);
+    node->callAddTwoInts(1, 2);
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+Rebuild `my_cpp_pkg`, source, and re-run **Terminal 2**:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+ros2 run my_cpp_pkg add_two_ints_client
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000000.125000000] [add_two_ints_client]: Sum: 15
+[INFO] [1700000000.126000000] [add_two_ints_client]: Sum: 19
+[INFO] [1700000000.127000000] [add_two_ints_client]: Sum: 3
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+### Introspecting Services with ROS 2 CLI & `rqt`
+
+Start the service server in **Terminal 1** so we have an active service to inspect:
+
+```bash
+ros2 run my_cpp_pkg add_two_ints_server
+```
+
+Run the following `ros2 service` commands in **Terminal 2** (keep Terminal 1 running).
+
+| Command                                                   | Purpose                                                  |
+| --------------------------------------------------------- | -------------------------------------------------------- |
+| `ros2 service list`                                       | List all currently active services                       |
+| `ros2 service type /add_two_ints`                         | Show the service interface type (note: `type`, not `info`) |
+| `ros2 interface show example_interfaces/srv/AddTwoInts`   | Show the request and response fields separated by `---`  |
+| `ros2 service call <service> <type> <yaml_request>`       | Call a service directly from the terminal                |
+
+#### 1. List Services & Inspect Types
+
+```bash
+ros2 service list
+```
+
+**Expected output:**
+
+```text
+/add_two_ints
+/add_two_ints_server/describe_parameters
+/add_two_ints_server/get_parameter_types
+/add_two_ints_server/get_parameters
+/add_two_ints_server/get_type_description
+/add_two_ints_server/list_parameters
+/add_two_ints_server/set_parameters
+/add_two_ints_server/set_parameters_atomically
+```
+
+> Every ROS 2 node automatically creates ~7 built-in services for parameters and type descriptions (`/<node_name>/*_parameters`, `get_type_description`). Filter those out to see the application services you created (`/add_two_ints`).
+
+Check the service type (unlike topics which use `ros2 topic info`, services use `ros2 service type`):
+
+```bash
+ros2 service type /add_two_ints
+```
+
+**Expected output:**
+
+```text
+example_interfaces/srv/AddTwoInts
+```
+
+#### 2. Call a Service from the Terminal (`ros2 service call`)
+
+Use Tab autocompletion for the service name and interface type, and pass the YAML request inside double quotes. Include a space after each colon (`a: 3`, not `a:3`):
+
+```bash
+ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 3, b: 7}"
+```
+
+Any omitted request fields automatically default to `0` (for numbers) or `""` (for strings):
+
+```bash
+ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 5}"
+```
+
+**Expected output:**
+
+```text
+requester: making request: example_interfaces.srv.AddTwoInts_Request(a=5, b=0)
+
+response:
+example_interfaces.srv.AddTwoInts_Response(sum=5)
+```
+
+#### 3. Call Services Graphically with `rqt`
+
+Launch `rqt` in **Terminal 2**:
+
+```bash
+rqt
+```
+
+In the `rqt` menu, open **Plugins → Services → Service Caller**:
+
+1. Select `/add_two_ints` from the **Service** dropdown.
+2. Double-click the `a` and `b` expression values in the request table to enter numbers (e.g., `4` and `3`).
+3. Click **Call** to send the request and view the response directly in the GUI.
+
+Stop `rqt` and `add_two_ints_server` with `Ctrl + C`.
+
+---
+
+### Remapping Services at Runtime
+
+Just like node names and topic names, service names can be remapped at launch time using `--ros-args -r <old_service>:=<new_service>` without modifying or recompiling code.
+
+#### 1. Remap the Service Server
+
+Start `add_two_ints_server` with `/add_two_ints` remapped to `/abc`:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg add_two_ints_server --ros-args -r add_two_ints:=abc
+```
+
+Verify in **Terminal 2**:
+
+```bash
+ros2 service list
+```
+
+**Expected output:**
+
+```text
+/abc
+/add_two_ints_server/describe_parameters
+...
+```
+
+#### 2. Match the Client by Remapping Its Service Name
+
+Running the client without remapping fails to find the server because it still looks for `/add_two_ints`:
+
+```bash
+# Terminal 2 (without remapping — stays waiting)
+ros2 run my_py_pkg add_two_ints_client_no_oop
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[WARN] [1700000000.123456789] [add_two_ints_client_no_oop]: Waiting for Add Two Ints server...
+```
+
+Press `Ctrl + C`, then remap the client's service name to `abc` so both sides match:
+
+```bash
+# Terminal 2 (with remapping)
+ros2 run my_py_pkg add_two_ints_client_no_oop --ros-args -r add_two_ints:=abc
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000000.125000000] [add_two_ints_client_no_oop]: 3 + 8 = 11
+```
+
+Stop Terminal 1 with `Ctrl + C`.
+
+---
+
+### Experimenting with Services in `turtlesim`
+
+Use `ros2 service` and `ros2 interface` to discover and control `turtlesim` services directly from the CLI.
+
+#### 1. Start `turtlesim` & Discover Application Services
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim turtle_teleop_key
+```
+
+Move the turtle around in **Terminal 2** to draw a trace on the canvas, then list active services in **Terminal 3**:
+
+```bash
+ros2 service list
+```
+
+Ignoring the auto-generated parameter/type services for `/turtlesim` and `/teleop_turtle`, `turtlesim` exposes seven application services (all named with verbs):
+
+```text
+/clear
+/kill
+/reset
+/spawn
+/turtle1/set_pen
+/turtle1/teleport_absolute
+/turtle1/teleport_relative
+```
+
+#### 2. Clear the Canvas (`/clear`)
+
+Inspect `/clear`'s type and interface:
+
+```bash
+ros2 service type /clear
+ros2 interface show std_srvs/srv/Empty
+```
+
+**Expected output:**
+
+```text
+std_srvs/srv/Empty
+
+---
+```
+
+`std_srvs/srv/Empty` has an empty request and an empty response (`---` alone). Call `/clear` to erase the turtle's trail:
+
+```bash
+ros2 service call /clear std_srvs/srv/Empty "{}"
+```
+
+The trail disappears immediately and `turtlesim_node` logs `Clearing turtlesim.`.
+
+#### 3. Spawn a Second Turtle (`/spawn`)
+
+Inspect `/spawn`'s type and interface:
+
+```bash
+ros2 service type /spawn
+ros2 interface show turtlesim/srv/Spawn
+```
+
+**Expected output:**
+
+```text
+float32 x
+float32 y
+float32 theta
+string name # Optional. A unique name will be created and returned if this is empty
+---
+string name
+```
+
+Spawn a second turtle named `my_turtle` near the center (`x: 5.0, y: 5.0`) facing right (`theta` omitted, defaults to `0.0`):
+
+```bash
+ros2 service call /spawn turtlesim/srv/Spawn "{x: 5.0, y: 5.0, name: 'my_turtle'}"
+```
+
+**Expected output:**
+
+```text
+response:
+turtlesim.srv.Spawn_Response(name='my_turtle')
+```
+
+A second turtle appears at `(5.0, 5.0)` in the `turtlesim` window.
+
+#### 4. Remove Turtles (`/kill`)
+
+Inspect `/kill`'s interface and remove both `my_turtle` and the original `turtle1`:
+
+```bash
+ros2 service type /kill
+ros2 interface show turtlesim/srv/Kill
+```
+
+**Expected output:**
+
+```text
+string name
+---
+```
+
+```bash
+ros2 service call /kill turtlesim/srv/Kill "{name: 'my_turtle'}"
+ros2 service call /kill turtlesim/srv/Kill "{name: 'turtle1'}"
+```
+
+Both turtles vanish from the window. Stop all terminals with `Ctrl + C`.
+
+---
+
+### Activity: Add Reset Counter Service to `number_counter`
+
+Extend the `number_counter` node from the previous section—which subscribes to `/number` and publishes the running total to `/number_count`—by adding a `/reset_counter` service server inside the same node.
+
+![Number Publisher and Counter Pipeline for Reset Service Activity](images/services-activity.png "Number Publisher and Counter Pipeline for Reset Service Activity")
+
+- Interface: `example_interfaces/srv/SetBool`
+- Service name: `reset_counter`
+- Behavior: When a client sends `data: true`, reset `counter_` to `0` and reply with `success: true`; when `data: false`, leave `counter_` untouched and reply with `success: false`.
+
+#### 1. Inspect `SetBool`
+
+```bash
+ros2 interface show example_interfaces/srv/SetBool
+```
+
+**Expected output:**
+
+```text
+bool data # e.g. for hardware enabling / disabling
+---
+bool success   # indicate successful run of triggered service
+string message # informational, e.g. for error messages
+```
+
+#### 2. Python Solution (`my_py_pkg/number_counter.py`)
+
+Update `number_counter.py` to import `SetBool`, create `self.reset_counter_service_` in `__init__`, and handle requests in `callback_reset_counter`. No `setup.py` or `package.xml` changes are needed because `number_counter` and `example_interfaces` are already registered.
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_counter.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import Int64
+from example_interfaces.srv import SetBool
+
+class NumberCounterNode(Node):
+    def __init__(self):
+        super().__init__("number_counter")
+        self.counter_ = 0
+        self.number_count_publisher_ = self.create_publisher(
+            Int64, "number_count", 10)
+        self.number_subscriber_ = self.create_subscription(
+            Int64, "number", self.callback_number, 10)
+        self.reset_counter_service_ = self.create_service(
+            SetBool, "reset_counter", self.callback_reset_counter)
+        self.get_logger().info("Number Counter has been started.")
+
+    def callback_number(self, msg: Int64):
+        self.counter_ += msg.data
+        new_msg = Int64()
+        new_msg.data = self.counter_
+        self.number_count_publisher_.publish(new_msg)
+
+    def callback_reset_counter(self, request: SetBool.Request, response: SetBool.Response):
+        if request.data:
+            self.counter_ = 0
+            response.success = True
+            response.message = "Counter has been reset"
+        else:
+            response.success = False
+            response.message = "Counter has not been reset"
+        return response
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = NumberCounterNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+#### 3. Build, Run & Verify `/reset_counter`
+
+Build `my_py_pkg` (with `--symlink-install`), source, and launch the pipeline across three terminals:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg number_publisher
+
+# Terminal 2
+ros2 run my_py_pkg number_counter
+
+# Terminal 3
+ros2 topic echo /number_count
+```
+
+In **Terminal 4**, verify `/reset_counter` is active, inspect its type, and test both `true` and `false` requests while watching `/number_count` in **Terminal 3**:
+
+```bash
+ros2 service list
+ros2 service type /reset_counter
+ros2 service call /reset_counter example_interfaces/srv/SetBool "{data: true}"
+```
+
+**Expected output (Terminal 4 — `data: true`):**
+
+```text
+response:
+example_interfaces.srv.SetBool_Response(success=True, message='Counter has been reset')
+```
+
+In **Terminal 3**, `/number_count` drops back to `2`, `4`, `6`, ... immediately. Now test `data: false`:
+
+```bash
+ros2 service call /reset_counter example_interfaces/srv/SetBool "{data: false}"
+```
+
+**Expected output (Terminal 4 — `data: false`):**
+
+```text
+response:
+example_interfaces.srv.SetBool_Response(success=False, message='Counter has not been reset')
+```
+
+In **Terminal 3**, the running count continues uninterrupted. Stop all terminals with `Ctrl + C`.
+
+#### 4. Complete C++ Solution (`my_cpp_pkg/src/number_counter.cpp`)
+
+Below is the equivalent C++ implementation combining a publisher, subscriber, and service server inside `NumberCounterNode`. (`number_counter` and `example_interfaces` are already configured in `CMakeLists.txt` and `package.xml`.)
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/number_counter.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/int64.hpp"
+#include "example_interfaces/srv/set_bool.hpp"
+
+using namespace std::placeholders;
+
+class NumberCounterNode : public rclcpp::Node
+{
+public:
+    NumberCounterNode() : Node("number_counter"), counter_(0)
+    {
+        counter_publisher_ = this->create_publisher<example_interfaces::msg::Int64>("number_count", 10);
+        number_subscriber_ = this->create_subscription<example_interfaces::msg::Int64>(
+            "number", 10, std::bind(&NumberCounterNode::callbackNumber, this, _1));
+        reset_number_service_ = this->create_service<example_interfaces::srv::SetBool>(
+            "reset_counter",
+            std::bind(&NumberCounterNode::callbackResetCounter, this, _1, _2));
+        RCLCPP_INFO(this->get_logger(), "Number Counter has been started.");
+    }
+
+private:
+    void callbackNumber(const example_interfaces::msg::Int64::SharedPtr msg)
+    {
+        counter_ += msg->data;
+        auto newMsg = example_interfaces::msg::Int64();
+        newMsg.data = counter_;
+        counter_publisher_->publish(newMsg);
+    }
+
+    void callbackResetCounter(const example_interfaces::srv::SetBool::Request::SharedPtr request,
+                              const example_interfaces::srv::SetBool::Response::SharedPtr response)
+    {
+        if (request->data)
+        {
+            counter_ = 0;
+            response->success = true;
+            response->message = "Counter has been reset";
+        }
+        else
+        {
+            response->success = false;
+            response->message = "Counter has not been reset";
+        }
+    }
+
+    int counter_;
+    rclcpp::Publisher<example_interfaces::msg::Int64>::SharedPtr counter_publisher_;
+    rclcpp::Subscription<example_interfaces::msg::Int64>::SharedPtr number_subscriber_;
+    rclcpp::Service<example_interfaces::srv::SetBool>::SharedPtr reset_number_service_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<NumberCounterNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+Build `my_cpp_pkg`, source, and verify with the same `ros2 service call` checks (you can even run the Python `number_publisher` alongside the C++ `number_counter`):
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg number_publisher
+
+# Terminal 2
+ros2 run my_cpp_pkg number_counter
+
+# Terminal 3
+ros2 topic echo /number_count
+
+# Terminal 4
+ros2 service call /reset_counter example_interfaces/srv/SetBool "{data: true}"
+```
+
+Stop all terminals with `Ctrl + C`.
