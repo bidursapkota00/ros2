@@ -27,6 +27,17 @@
 19. [Visualizing the Node Graph with rqt_graph](#visualizing-the-node-graph-with-rqt_graph)
 20. [Experimenting with turtlesim](#experimenting-with-turtlesim)
 21. [Activity: Multi-Node Graph with Remapping](#activity-multi-node-graph-with-remapping)
+22. [What is a ROS 2 Topic?](#what-is-a-ros-2-topic)
+23. [Write a Python Publisher](#write-a-python-publisher)
+24. [Write a Python Subscriber](#write-a-python-subscriber)
+25. [Write a C++ Publisher](#write-a-c-publisher)
+26. [Write a C++ Subscriber](#write-a-c-subscriber)
+27. [Introspecting Topics with ROS 2 CLI](#introspecting-topics-with-ros-2-cli)
+28. [Remapping Topics at Runtime](#remapping-topics-at-runtime)
+29. [Monitoring Topics with rqt_graph](#monitoring-topics-with-rqt_graph)
+30. [Experimenting with Topics in turtlesim](#experimenting-with-topics-in-turtlesim)
+31. [Activity: Number Publisher & Counter Pipeline](#activity-number-publisher--counter-pipeline)
+32. [Recording & Replaying Topic Data with ros2 bag](#recording--replaying-topic-data-with-ros2-bag)
 
 ---
 
@@ -1625,3 +1636,1308 @@ rqt_graph
 ```
 
 Press arrow keys in Terminal 4 to verify the turtle moves in the `/donatello` window, then click Refresh in `rqt_graph` (with Nodes only selected). Your layout order may vary slightly, but all four nodes and the `/teleop_turtle` → `/donatello` connections (`/turtle1/cmd_vel` and rotation action feedback/status) will match the target graph.
+
+---
+
+## What is a ROS 2 Topic?
+
+According to the ROS 2 documentation, a **topic** is a named bus over which nodes exchange messages. Think of it like a radio frequency:
+
+- A **publisher** broadcasts a data stream onto a named topic (like a radio transmitter broadcasting an FM signal on `98.7`).
+- A **subscriber** listens to that topic to receive the stream (like a phone or car stereo tuned to `98.7` and decoding FM).
+- Both sides must agree on the **topic name** and the **message type** (an FM receiver cannot decode an AM broadcast).
+
+### Core Characteristics
+
+| Property              | Description                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Unidirectional Stream | Data flows one way from publishers to subscribers with no response back (ideal for continuous sensor streams).   |
+| Anonymous Pub/Sub     | Publishers do not know who is subscribed, and subscribers do not know who is publishing—only the topic name.     |
+| Many-to-Many          | Any combination works: 1-to-many, many-to-1, many-to-many, publishers with no subscribers, or vice versa.        |
+| Multi-Topic Nodes     | A single node can host multiple publishers and subscribers on different topics simultaneously.                   |
+| Naming Rules          | Must start with a letter; may contain letters, numbers, underscores (`_`), tildes (`~`), and slashes (`/`).      |
+| Language Agnostic     | Handled over DDS middleware via `rclcpp` (C++) and `rclpy` (Python)—C++ and Python nodes communicate seamlessly. |
+
+---
+
+## Write a Python Publisher
+
+We will build a `robot_news_station` node in `my_py_pkg` incrementally: inspect the built-in message interface, add the package dependency, publish `"Hello"` twice per second, verify it from the CLI, and then update it with a configurable robot name.
+
+### 1. Create the File & Start from the OOP Template
+
+Create `robot_news_station.py` inside `~/ros2_ws/src/my_py_pkg/my_py_pkg/` and make it executable so `--symlink-install` works:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch robot_news_station.py
+chmod +x robot_news_station.py
+```
+
+Copy the Python OOP node template into `robot_news_station.py` and rename the class to `RobotNewsStationNode` and the node name to `"robot_news_station"`.
+
+#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+
+
+class RobotNewsStationNode(Node):
+    def __init__(self):
+        super().__init__("robot_news_station")
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = RobotNewsStationNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### 2. Inspect the `String` Interface & Add Dependency
+
+Every topic needs a name and a message type. Inspect the pre-installed `String` message from `example_interfaces`:
+
+```bash
+ros2 interface show example_interfaces/msg/String
+```
+
+**Expected output:**
+
+```text
+# This is an example message of using a primitive datatype, string.
+# If you want to test with this that's fine, but if you are deploying
+# it into a real system you should probably use a more semantically
+# meaningful message type.
+
+string data
+```
+
+The message has a single field named `data` of type `string`. Because `robot_news_station.py` will import from `example_interfaces`, add `<depend>example_interfaces</depend>` to `package.xml`.
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/package.xml`
+
+```xml
+  <depend>rclpy</depend>
+  <depend>example_interfaces</depend>
+```
+
+### 3. Add the Publisher, Timer & Startup Log
+
+Import `String` from `example_interfaces.msg`, create a publisher on `"robot_news"` with a queue size (buffer) of `10`, add a `publish_news` method, trigger it every `0.5` seconds (2 Hz) with `create_timer`, and log a startup message at the end of `__init__`.
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import String
+
+
+class RobotNewsStationNode(Node):
+    def __init__(self):
+        super().__init__("robot_news_station")
+        self.publisher_ = self.create_publisher(String, "robot_news", 10)
+        self.timer_ = self.create_timer(0.5, self.publish_news)
+        self.get_logger().info("Robot News Station has been started.")
+
+    def publish_news(self):
+        msg = String()
+        msg.data = "Hello"
+        self.publisher_.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = RobotNewsStationNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Register the `robot_news_station` executable in `setup.py`:
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main"
+        ],
+    },
+```
+
+### 4. Build, Run & Verify Output with ROS 2 CLI
+
+Build `my_py_pkg` with `--symlink-install` and source the workspace:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+In **Terminal 1**, start the publisher node:
+
+```bash
+ros2 run my_py_pkg robot_news_station
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [1700000000.123456789] [robot_news_station]: Robot News Station has been started.
+```
+
+In **Terminal 2**, inspect the active node, topic list, and live messages using `ros2 topic echo`:
+
+```bash
+ros2 node list
+ros2 node info /robot_news_station
+ros2 topic list
+ros2 topic echo /robot_news
+```
+
+**Expected output (Terminal 2 — `ros2 topic echo /robot_news`):**
+
+```text
+data: Hello
+---
+data: Hello
+---
+```
+
+> Notice that ROS 2 automatically prepends `/` to `"robot_news"` at runtime (`/robot_news`). If you stop Terminal 1 (`Ctrl + C`), `ros2 topic echo` stops printing immediately.
+
+### 5. Add a `robot_name_` Attribute (Final Code)
+
+Replace the hardcoded `"Hello"` string with an instance attribute `self.robot_name_ = "C3PO"` and construct the news broadcast message.
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import String
+
+class RobotNewsStationNode(Node):
+    def __init__(self):
+        super().__init__("robot_news_station")
+        self.robot_name_ = "C3PO"
+        self.publisher_ = self.create_publisher(String, "robot_news", 10)
+        self.timer_ = self.create_timer(0.5, self.publish_news)
+        self.get_logger().info("Robot News Station has been started.")
+
+    def publish_news(self):
+        msg = String()
+        msg.data = "Hi, this is " + self.robot_name_ + " from the robot news station."
+        self.publisher_.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = RobotNewsStationNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Because `my_py_pkg` was built with `--symlink-install`, re-run directly without rebuilding and verify with `ros2 topic echo`:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg robot_news_station
+
+# Terminal 2
+ros2 topic echo /robot_news
+```
+
+**Expected output (Terminal 2):**
+
+```text
+data: Hi, this is C3PO from the robot news station.
+---
+data: Hi, this is C3PO from the robot news station.
+---
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+## Write a Python Subscriber
+
+Now create a `smartphone` node in `my_py_pkg` that subscribes to `/robot_news` and prints incoming messages.
+
+### 1. Create the File & Write the Subscriber Node
+
+Create `smartphone.py` and make it executable:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch smartphone.py
+chmod +x smartphone.py
+```
+
+A subscriber does not control when messages arrive, so we register a callback (`self.callback_robot_news`) inside `self.create_subscription(...)` using the exact same message type (`String`) and topic name (`"robot_news"`). Prefixing subscriber callbacks with `callback_` helps distinguish them from regular methods.
+
+#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/smartphone.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import String
+
+class SmartphoneNode(Node):
+    def __init__(self):
+        super().__init__("smartphone")
+        self.subscriber_ = self.create_subscription(
+            String, "robot_news", self.callback_robot_news, 10)
+        self.get_logger().info("Smartphone has been started.")
+
+    def callback_robot_news(self, msg: String):
+        self.get_logger().info(msg.data)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = SmartphoneNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+> `example_interfaces` is already listed in `~/ros2_ws/src/my_py_pkg/package.xml`, so no dependency edit is needed.
+
+### 2. Register in `setup.py`, Build & Test Communication
+
+Add the `smartphone` entry point to `setup.py`:
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main"
+        ],
+    },
+```
+
+Build with `--symlink-install` (required once whenever a new executable is added) and source the workspace:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+In **Terminal 1**, start the subscriber first—it starts and waits quietly because no publisher is active yet:
+
+```bash
+ros2 run my_py_pkg smartphone
+```
+
+**Expected output (Terminal 1, before publisher starts):**
+
+```text
+[INFO] [1700000000.123456789] [smartphone]: Smartphone has been started.
+```
+
+In **Terminal 2**, start the publisher:
+
+```bash
+ros2 run my_py_pkg robot_news_station
+```
+
+**Expected output (Terminal 1, once publisher starts):**
+
+```text
+[INFO] [1700000005.123456789] [smartphone]: Hi, this is C3PO from the robot news station.
+[INFO] [1700000005.623456789] [smartphone]: Hi, this is C3PO from the robot news station.
+```
+
+Stopping Terminal 2 (`Ctrl + C`) pauses messages in Terminal 1; restarting Terminal 2 resumes them immediately. Stop both terminals with `Ctrl + C`.
+
+---
+
+## Write a C++ Publisher
+
+Implement the same `robot_news_station` publisher in `my_cpp_pkg` to see the `rclcpp` equivalent and test cross-language communication with the Python subscriber.
+
+### 1. Create `robot_news_station.cpp`
+
+Create the file inside `~/ros2_ws/src/my_cpp_pkg/src/`:
+
+```bash
+cd ~/ros2_ws/src/my_cpp_pkg/src
+touch robot_news_station.cpp
+```
+
+Start from `template_cpp_node.cpp`, include `"example_interfaces/msg/string.hpp"` (lowercase filename), declare a `rclcpp::Publisher<example_interfaces::msg::String>::SharedPtr`, and use `using namespace std::chrono_literals;` so `0.5s` can be passed directly to `create_wall_timer`.
+
+#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/robot_news_station.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/string.hpp"
+
+using namespace std::chrono_literals;
+
+class RobotNewsStationNode : public rclcpp::Node
+{
+public:
+    RobotNewsStationNode() : Node("robot_news_station"), robot_name_("R2D2")
+    {
+        publisher_ = this->create_publisher<example_interfaces::msg::String>("robot_news", 10);
+        timer_ = this->create_wall_timer(0.5s, std::bind(&RobotNewsStationNode::publishNews, this));
+        RCLCPP_INFO(this->get_logger(), "Robot News Station has been started");
+    }
+
+private:
+    void publishNews()
+    {
+        auto msg = example_interfaces::msg::String();
+        msg.data = std::string("Hi, this is ") + robot_name_ + std::string(" from the robot news station.");
+        publisher_->publish(msg);
+    }
+
+    std::string robot_name_;
+    rclcpp::Publisher<example_interfaces::msg::String>::SharedPtr publisher_;
+    rclcpp::TimerBase::SharedPtr timer_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<RobotNewsStationNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+### 2. Update `package.xml` & `CMakeLists.txt`
+
+Add `example_interfaces` to `my_cpp_pkg/package.xml`:
+
+#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/package.xml`
+
+```xml
+  <depend>rclcpp</depend>
+  <depend>example_interfaces</depend>
+```
+
+Find `example_interfaces`, register the `robot_news_station` executable, link its dependencies, and add it to `install(TARGETS ...)` in `CMakeLists.txt`:
+
+#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+cmake_minimum_required(VERSION 3.8)
+project(my_cpp_pkg)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# find dependencies
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(example_interfaces REQUIRED)
+
+add_executable(cpp_node src/my_first_node.cpp)
+ament_target_dependencies(cpp_node rclcpp)
+
+add_executable(robot_news_station src/robot_news_station.cpp)
+ament_target_dependencies(robot_news_station rclcpp example_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+ament_package()
+```
+
+### 3. Build & Test Cross-Language Communication
+
+Compile `my_cpp_pkg` and source the workspace:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+In **Terminal 1**, start the C++ publisher:
+
+```bash
+ros2 run my_cpp_pkg robot_news_station
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [1700000000.123456789] [robot_news_station]: Robot News Station has been started
+```
+
+In **Terminal 2**, inspect the topic or launch the **Python** subscriber (`my_py_pkg smartphone`) to confirm cross-language interoperability:
+
+```bash
+# Option A: CLI echo
+ros2 topic echo /robot_news
+
+# Option B: Python subscriber receiving from the C++ publisher
+ros2 run my_py_pkg smartphone
+```
+
+**Expected output (Terminal 2 — Python `smartphone`):**
+
+```text
+[INFO] [1700000000.125000000] [smartphone]: Smartphone has been started.
+[INFO] [1700000000.625000000] [smartphone]: Hi, this is R2D2 from the robot news station.
+[INFO] [1700000001.125000000] [smartphone]: Hi, this is R2D2 from the robot news station.
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+## Write a C++ Subscriber
+
+Now write the C++ `smartphone` subscriber in `my_cpp_pkg` to complete the C++ pair.
+
+### 1. Create `smartphone.cpp`
+
+```bash
+cd ~/ros2_ws/src/my_cpp_pkg/src
+touch smartphone.cpp
+```
+
+Notice two key `rclcpp` details for subscriptions:
+
+- The callback takes `const example_interfaces::msg::String::SharedPtr msg` and uses `->` (`msg->data.c_str()`) to pass a C-style string to `RCLCPP_INFO`.
+- `std::bind` requires placeholder `_1` (via `using namespace std::placeholders;`) because the callback accepts one argument.
+
+#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/smartphone.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/string.hpp"
+
+using namespace std::placeholders;
+
+class SmartphoneNode : public rclcpp::Node
+{
+public:
+    SmartphoneNode() : Node("smartphone")
+    {
+        subscriber_ = this->create_subscription<example_interfaces::msg::String>(
+            "robot_news", 10,
+            std::bind(&SmartphoneNode::callbackRobotNews, this, _1));
+        RCLCPP_INFO(this->get_logger(), "Smartphone has been started.");
+    }
+
+private:
+    void callbackRobotNews(const example_interfaces::msg::String::SharedPtr msg)
+    {
+        RCLCPP_INFO(this->get_logger(), "%s", msg->data.c_str());
+    }
+
+    rclcpp::Subscription<example_interfaces::msg::String>::SharedPtr subscriber_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<SmartphoneNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+### 2. Update `CMakeLists.txt`, Build & Test
+
+`example_interfaces` is already in `package.xml` and `find_package(...)`, so add the `smartphone` executable and install target to `CMakeLists.txt`:
+
+#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+add_executable(smartphone src/smartphone.cpp)
+ament_target_dependencies(smartphone rclcpp example_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  smartphone
+  DESTINATION lib/${PROJECT_NAME}
+)
+```
+
+Build and source:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+In **Terminal 1**, start the C++ subscriber and check `ros2 node info` in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg smartphone
+
+# Terminal 2
+ros2 node info /smartphone
+```
+
+**Expected output (Terminal 2):**
+
+```text
+/smartphone
+  Subscribers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /robot_news: example_interfaces/msg/String
+  Publishers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /rosout: rcl_interfaces/msg/Log
+```
+
+Now run either the C++ publisher (`ros2 run my_cpp_pkg robot_news_station`) or the Python publisher (`ros2 run my_py_pkg robot_news_station`) in **Terminal 2**—the C++ subscriber receives messages identically from either one (`R2D2` or `C3PO`). Stop all nodes with `Ctrl + C`.
+
+---
+
+## Introspecting Topics with ROS 2 CLI
+
+Start the publisher in **Terminal 1** so we have an active topic to inspect:
+
+```bash
+ros2 run my_py_pkg robot_news_station
+```
+
+Run the following `ros2 topic` commands in **Terminal 2** (keep Terminal 1 running throughout).
+
+| Command                                             | Purpose                                                        |
+| --------------------------------------------------- | -------------------------------------------------------------- |
+| `ros2 topic list`                                   | List all currently active topics (with ≥ 1 pub or sub)         |
+| `ros2 topic info /robot_news`                       | Show topic message type, publisher count, and subscriber count |
+| `ros2 topic echo /robot_news`                       | Print live messages received on the topic                      |
+| `ros2 interface show example_interfaces/msg/String` | Inspect the fields inside a message interface                  |
+| `ros2 topic hz /robot_news`                         | Measure average publishing rate (Hz)                           |
+| `ros2 topic bw /robot_news`                         | Measure average bandwidth usage (B/s)                          |
+| `ros2 topic pub -r <rate> <topic> <type> <yaml>`    | Publish messages directly from the terminal                    |
+
+### 1. List & Inspect Topic Metadata
+
+```bash
+ros2 topic list
+```
+
+**Expected output:**
+
+```text
+/parameter_events
+/robot_news
+/rosout
+```
+
+> `/parameter_events` and `/rosout` (used for node parameters and `get_logger()` logs) appear whenever at least one node is running. `/robot_news` disappears as soon as all publishers and subscribers using it shut down.
+
+Inspect the topic type and endpoint counts:
+
+```bash
+ros2 topic info /robot_news
+```
+
+**Expected output:**
+
+```text
+Type: example_interfaces/msg/String
+Publisher count: 1
+Subscription count: 0
+```
+
+Running `ros2 topic echo /robot_news` in another terminal acts as a temporary subscriber (`Subscription count` increases to `1` while `echo` is active).
+
+### 2. Measure Publishing Rate (`hz`) & Bandwidth (`bw`)
+
+```bash
+ros2 topic hz /robot_news
+```
+
+**Expected output:**
+
+```text
+average rate: 2.000
+	min: 0.499s max: 0.501s std dev: 0.00045s window: 4
+```
+
+`2.000` Hz matches our `0.5` s timer (`1 / 0.5 = 2` messages/s). Press `Ctrl + C`, then check bandwidth:
+
+```bash
+ros2 topic bw /robot_news
+```
+
+**Expected output:**
+
+```text
+Subscribed to [/robot_news]
+average: 118B/s
+	mean: 59.00B min: 59.00B max: 59.00B window: 4
+```
+
+### 3. Publish from the Terminal (`ros2 topic pub`)
+
+You can publish simple messages directly from the terminal in **Terminal 2** at 5 Hz (`-r 5`) using YAML syntax inside double quotes:
+
+```bash
+ros2 topic pub -r 5 /robot_news example_interfaces/msg/String "{data: 'Hello from the terminal'}"
+```
+
+If you run `ros2 topic echo /robot_news` in **Terminal 3**, you will see interleaved messages from both `robot_news_station` and `ros2 topic pub`. Stop all terminals with `Ctrl + C`.
+
+---
+
+## Remapping Topics at Runtime
+
+Just as `__node:=<new_name>` overrides a node name without recompiling, `-r <old_topic>:=<new_topic>` overrides any topic name passed to `create_publisher` or `create_subscription`.
+
+> Pass `--ros-args` **only once** per `ros2 run` command, followed by one `-r` flag per remapping.
+
+### 1. Remap Both the Node Name and Topic Name
+
+Start `robot_news_station` with node name `my_station` and topic `abc`:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg robot_news_station --ros-args -r __node:=my_station -r robot_news:=abc
+```
+
+Verify in **Terminal 2**:
+
+```bash
+ros2 node list
+ros2 topic list
+```
+
+**Expected output:**
+
+```text
+/my_station
+
+/abc
+/parameter_events
+/rosout
+```
+
+### 2. Match a Subscriber by Remapping Its Topic
+
+Running `ros2 run my_py_pkg smartphone` without remapping receives nothing because it listens on `/robot_news`, while `/my_station` publishes on `/abc`. Remap the subscriber's topic to match:
+
+```bash
+# Terminal 2
+ros2 run my_py_pkg smartphone --ros-args -r robot_news:=abc
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000000.123456789] [smartphone]: Smartphone has been started.
+[INFO] [1700000000.500000000] [smartphone]: Hi, this is C3PO from the robot news station.
+```
+
+Stop both nodes with `Ctrl + C`.
+
+---
+
+## Monitoring Topics with `rqt_graph`
+
+Use `rqt_graph` to visualize multi-publisher, multi-subscriber, and multi-topic pipelines in real time.
+
+### 1. Start `rqt_graph` & Build a Many-to-Many Graph
+
+Launch `rqt_graph` in **Terminal 1**, select **Nodes/Topics (all)** from the top-left dropdown, and uncheck **Dead sinks** and **Leaf topics** so every active topic box remains visible:
+
+```bash
+# Terminal 1
+rqt_graph
+```
+
+Start three publishers on `/robot_news` (remapping node names so each is unique) and two subscribers:
+
+```bash
+# Terminal 2: C++ publisher (/robot_news_station)
+ros2 run my_cpp_pkg robot_news_station
+
+# Terminal 3: Python subscriber (/smartphone)
+ros2 run my_py_pkg smartphone
+
+# Terminal 4: Second publisher (/station_2)
+ros2 run my_py_pkg robot_news_station --ros-args -r __node:=station_2
+
+# Terminal 5: Third publisher (/station_3)
+ros2 run my_py_pkg robot_news_station --ros-args -r __node:=station_3
+
+# Terminal 6: Second subscriber (/smartphone_2)
+ros2 run my_cpp_pkg smartphone --ros-args -r __node:=smartphone_2
+```
+
+Click **Refresh** in `rqt_graph`—`/robot_news_station`, `/station_2`, and `/station_3` all feed into `/robot_news`, and both `/smartphone` and `/smartphone_2` receive messages from all three publishers.
+
+### 2. Add an Isolated Second Topic (`/my_news`)
+
+Start a fourth publisher and a third subscriber remapped to `/my_news`:
+
+```bash
+# Terminal 7: Publisher on /my_news
+ros2 run my_py_pkg robot_news_station --ros-args -r __node:=station_4 -r robot_news:=my_news
+
+# Terminal 8: Subscriber on /my_news
+ros2 run my_py_pkg smartphone --ros-args -r __node:=smartphone_3 -r robot_news:=my_news
+```
+
+Refresh `rqt_graph`: `/station_4` → `/my_news` → `/smartphone_3` appears as a completely separate communication channel from `/robot_news`. Stop all nodes with `Ctrl + C`.
+
+---
+
+## Experimenting with Topics in `turtlesim`
+
+Combine `rqt_graph`, `ros2 node`, `ros2 topic`, and `ros2 interface` to reverse-engineer and control `turtlesim`.
+
+### 1. Discover the Control Topic & Message Structure
+
+Launch the simulator and keyboard teleop in separate terminals:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim turtle_teleop_key
+```
+
+In **Terminal 3**, inspect `rqt_graph` (with **Nodes/Topics (all)**) or query the CLI:
+
+```bash
+ros2 node list
+ros2 node info /turtlesim
+ros2 topic info /turtle1/cmd_vel
+```
+
+**Expected output (`ros2 topic info /turtle1/cmd_vel`):**
+
+```text
+Type: geometry_msgs/msg/Twist
+Publisher count: 1
+Subscription count: 1
+```
+
+Inspect the `geometry_msgs/msg/Twist` message definition:
+
+```bash
+ros2 interface show geometry_msgs/msg/Twist
+```
+
+**Expected output:**
+
+```text
+# This expresses velocity in free space broken into its linear and angular parts.
+
+Vector3  linear
+	float64 x
+	float64 y
+	float64 z
+Vector3  angular
+	float64 x
+	float64 y
+	float64 z
+```
+
+### 2. Drive the Turtle in a Circle via `ros2 topic pub`
+
+In a 2D plane (`turtlesim`), `linear.x` controls forward/backward speed and `angular.z` controls rotation around the vertical axis (omitted fields default to `0.0`). Stop `turtle_teleop_key` (`Ctrl + C` in Terminal 2) and publish a constant `Twist` command at 2 Hz from **Terminal 2**:
+
+```bash
+ros2 topic pub -r 2 /turtle1/cmd_vel geometry_msgs/msg/Twist "{linear: {x: 1.0}, angular: {z: 1.0}}"
+```
+
+The turtle immediately begins driving in a continuous circle. Press `Ctrl + C` in both terminals to stop.
+
+---
+
+## Activity: Number Publisher & Counter Pipeline
+
+Build the two-node, two-topic data pipeline shown below—first in Python (incrementally), and then review the equivalent C++ implementation.
+
+![Number Publisher and Counter Pipeline](images/subs-pubs-activity.png "Number Publisher and Counter Pipeline")
+
+- `/number_publisher` publishes a constant integer (`2`) every `1.0` second on `/number` (`example_interfaces/msg/Int64`).
+- `/number_counter` subscribes to `/number`, adds each received value to a running `counter_`, and publishes the updated total on `/number_count` (`example_interfaces/msg/Int64`).
+
+### 1. Inspect `Int64` & Build `number_publisher.py` (Step 1)
+
+Check the `Int64` message definition:
+
+```bash
+ros2 interface show example_interfaces/msg/Int64
+```
+
+**Expected output:**
+
+```text
+int64 data
+```
+
+Create `number_publisher.py` and make it executable:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch number_publisher.py
+chmod +x number_publisher.py
+```
+
+#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_publisher.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import Int64
+
+class NumberPublisherNode(Node):
+    def __init__(self):
+        super().__init__("number_publisher")
+        self.number_ = 2
+        self.number_publisher_ = self.create_publisher(Int64, "number", 10)
+        self.number_timer_ = self.create_timer(1.0, self.publish_number)
+        self.get_logger().info("Number publisher has been started.")
+
+    def publish_number(self):
+        msg = Int64()
+        msg.data = self.number_
+        self.number_publisher_.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = NumberPublisherNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Add `number_publisher` to `setup.py`, build with `--symlink-install`, and validate `/number` before writing the subscriber:
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main",
+            "number_publisher = my_py_pkg.number_publisher:main"
+        ],
+    },
+```
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg number_publisher
+
+# Terminal 2
+ros2 topic list
+ros2 topic echo /number
+```
+
+**Expected output (Terminal 2):**
+
+```text
+data: 2
+---
+data: 2
+---
+```
+
+### 2. Build & Verify `number_counter.py` Incrementally (Step 2)
+
+Create `number_counter.py` and make it executable:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch number_counter.py
+chmod +x number_counter.py
+```
+
+First verify the subscriber alone by logging incoming values (converting `msg.data` with `str(msg.data)`—passing a raw `int` to `get_logger().info(...)` raises a `TypeError`):
+
+#### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_counter.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import Int64
+
+class NumberCounterNode(Node):
+    def __init__(self):
+        super().__init__("number_counter")
+        self.number_subscriber_ = self.create_subscription(
+            Int64, "number", self.callback_number, 10)
+        self.get_logger().info("Number Counter has been started.")
+
+    def callback_number(self, msg: Int64):
+        self.get_logger().info(str(msg.data))
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = NumberCounterNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Register `number_counter` in `setup.py`, build once with `--symlink-install`, source, and verify `2` is printed every second while `number_publisher` runs:
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main",
+            "number_publisher = my_py_pkg.number_publisher:main",
+            "number_counter = my_py_pkg.number_counter:main"
+        ],
+    },
+```
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+ros2 run my_py_pkg number_counter
+```
+
+**Expected output (with `number_publisher` running in Terminal 1):**
+
+```text
+[INFO] [1700000000.123456789] [number_counter]: Number Counter has been started.
+[INFO] [1700000001.123456789] [number_counter]: 2
+[INFO] [1700000002.123456789] [number_counter]: 2
+```
+
+Now update `number_counter.py` to accumulate `self.counter_` and publish it onto `"number_count"` directly from `callback_number` (no timer needed—publishing is driven by incoming `/number` messages):
+
+#### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_counter.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import Int64
+
+class NumberCounterNode(Node):
+    def __init__(self):
+        super().__init__("number_counter")
+        self.counter_ = 0
+        self.number_count_publisher_ = self.create_publisher(
+            Int64, "number_count", 10)
+        self.number_subscriber_ = self.create_subscription(
+            Int64, "number", self.callback_number, 10)
+        self.get_logger().info("Number Counter has been started.")
+
+    def callback_number(self, msg: Int64):
+        self.counter_ += msg.data
+        new_msg = Int64()
+        new_msg.data = self.counter_
+        self.number_count_publisher_.publish(new_msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = NumberCounterNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Re-run `number_counter` (no rebuild required with `--symlink-install`), inspect `/number_count` in **Terminal 3**, and verify the graph in `rqt_graph`:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg number_publisher
+
+# Terminal 2
+ros2 run my_py_pkg number_counter
+
+# Terminal 3
+ros2 topic echo /number_count
+```
+
+**Expected output (Terminal 3):**
+
+```text
+data: 2
+---
+data: 4
+---
+data: 6
+---
+```
+
+Launch `rqt_graph` (**Nodes/Topics (all)**, uncheck **Dead sinks** and **Leaf topics**) to confirm the pipeline matches `/number_publisher` → `/number` → `/number_counter` → `/number_count`.
+
+### 3. Complete C++ Solution (`my_cpp_pkg`)
+
+Below are the equivalent C++ nodes (`number_publisher.cpp`, `number_counter.cpp`) and `CMakeLists.txt` entries.
+
+#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/number_publisher.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/int64.hpp"
+
+using namespace std::chrono_literals;
+
+class NumberPublisherNode : public rclcpp::Node
+{
+public:
+    NumberPublisherNode() : Node("number_publisher"), number_(2)
+    {
+        number_publisher_ = this->create_publisher<example_interfaces::msg::Int64>("number", 10);
+        number_timer_ = this->create_wall_timer(1s,
+                                                std::bind(&NumberPublisherNode::publishNumber, this));
+        RCLCPP_INFO(this->get_logger(), "Number publisher has been started.");
+    }
+
+private:
+    void publishNumber()
+    {
+        auto msg = example_interfaces::msg::Int64();
+        msg.data = number_;
+        number_publisher_->publish(msg);
+    }
+
+    int number_;
+    rclcpp::Publisher<example_interfaces::msg::Int64>::SharedPtr number_publisher_;
+    rclcpp::TimerBase::SharedPtr number_timer_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<NumberPublisherNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+#### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/number_counter.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/int64.hpp"
+
+using namespace std::placeholders;
+
+class NumberCounterNode : public rclcpp::Node
+{
+public:
+    NumberCounterNode() : Node("number_counter"), counter_(0)
+    {
+        counter_publisher_ = this->create_publisher<example_interfaces::msg::Int64>("number_count", 10);
+        number_subscriber_ = this->create_subscription<example_interfaces::msg::Int64>(
+            "number", 10, std::bind(&NumberCounterNode::callbackNumber, this, _1));
+    }
+
+private:
+    void callbackNumber(const example_interfaces::msg::Int64::SharedPtr msg)
+    {
+        counter_ += msg->data;
+        auto newMsg = example_interfaces::msg::Int64();
+        newMsg.data = counter_;
+        counter_publisher_->publish(newMsg);
+    }
+
+    int counter_;
+    rclcpp::Publisher<example_interfaces::msg::Int64>::SharedPtr counter_publisher_;
+    rclcpp::Subscription<example_interfaces::msg::Int64>::SharedPtr number_subscriber_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<NumberCounterNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+#### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+add_executable(number_publisher src/number_publisher.cpp)
+ament_target_dependencies(number_publisher rclcpp example_interfaces)
+
+add_executable(number_counter src/number_counter.cpp)
+ament_target_dependencies(number_counter rclcpp example_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  smartphone
+  number_publisher
+  number_counter
+  DESTINATION lib/${PROJECT_NAME}
+)
+```
+
+Build and test the C++ pipeline (or mix C++ and Python nodes):
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg number_publisher
+
+# Terminal 2
+ros2 run my_cpp_pkg number_counter
+
+# Terminal 3
+ros2 topic echo /number_count
+```
+
+Stop all nodes with `Ctrl + C`.
+
+---
+
+## Recording & Replaying Topic Data with `ros2 bag`
+
+`ros2 bag` records live topic streams to disk and replays them later with exact timing—ideal for debugging field tests (e.g., rainy outdoor sensor data) offline without needing the robot running.
+
+### 1. Record a Topic
+
+Start `number_publisher` (**Terminal 1**) and `number_counter` (**Terminal 2**), then create a dedicated `~/bags` directory in **Terminal 3** and record `/number_count`:
+
+```bash
+mkdir -p ~/bags && cd ~/bags
+ros2 bag record /number_count
+```
+
+Let it record for several seconds, then stop with `Ctrl + C`. Inspect the generated folder:
+
+```bash
+ls
+ls rosbag2_*
+```
+
+Each bag directory contains a `metadata.yaml` file (duration, start time, topic names/types, message count) and a database file holding the recorded messages.
+
+Use `-o <name>` to give the bag a custom folder name, list multiple topics to record them together, or pass `-a` to record all active topics:
+
+```bash
+# Record /number_count into ~/bags/test
+ros2 bag record -o test /number_count
+
+# Record multiple specific topics into ~/bags/test2
+ros2 bag record -o test2 /number_count /number
+
+# Record all active topics into ~/bags/test3
+ros2 bag record -a -o test3
+```
+
+> `ros2 bag record -o <name>` fails if a folder with that name already exists—use a new name (e.g., `test1`, `test2`) for each recording.
+
+### 2. Inspect Bag Metadata (`ros2 bag info`)
+
+View bag details cleanly without opening `metadata.yaml` manually:
+
+```bash
+ros2 bag info test2
+```
+
+**Expected output:**
+
+```text
+Files:             test2_0.mcap
+Bag size:          ...
+Storage id:        mcap
+Duration:          8.00s
+...
+Messages:          18
+Topic information: Topic: /number_count | Type: example_interfaces/msg/Int64 | Count: 9 | ...
+                   Topic: /number | Type: example_interfaces/msg/Int64 | Count: 9 | ...
+```
+
+### 3. Replay Recorded Data (`ros2 bag play`)
+
+Stop `number_publisher` and `number_counter` (`Ctrl + C` in Terminals 1 and 2) so no live nodes are publishing. Then echo `/number_count` in **Terminal 1** and replay your bag in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 topic echo /number_count
+
+# Terminal 2
+cd ~/bags
+ros2 bag play test
+```
+
+**Expected output (Terminal 1):**
+
+```text
+data: 180
+---
+data: 182
+---
+data: 184
+---
+```
+
+`ros2 bag play` reproduces the exact values and timing captured during the original recording session and exits automatically once playback completes.
