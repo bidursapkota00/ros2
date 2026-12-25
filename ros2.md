@@ -11,6 +11,7 @@
 3. [ROS 2 Node CLI, Remapping & Visualization](#ros-2-node-cli-remapping--visualization)
 4. [ROS 2 Topics, Pub/Sub & Bags](#ros-2-topics-pubsub--bags)
 5. [ROS 2 Services](#ros-2-services)
+6. [Custom ROS 2 Interfaces](#custom-ros-2-interfaces)
 
 ---
 
@@ -4237,6 +4238,1341 @@ ros2 topic echo /number_count
 
 # Terminal 4
 ros2 service call /reset_counter example_interfaces/srv/SetBool "{data: true}"
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+## Custom ROS 2 Interfaces
+
+### What are ROS 2 Interfaces?
+
+In previous sections, you used built-in interfaces such as `example_interfaces/msg/String`, `example_interfaces/msg/Int64`, and `example_interfaces/srv/AddTwoInts` to communicate between nodes.
+
+- A **topic** is defined by a **name** and a **message definition** (`.msg`), which describes the data structure sent over the topic.
+- A **service** is defined by a **name** and a **service definition** (`.srv`), which pairs one message definition for the **request** and one for the **response**, separated by `---`.
+
+Think of topics and services as the **transport layer** (like a postal carrier), while interfaces (`.msg` and `.srv`) are the **content** inside the letters.
+
+#### How Interfaces Become Code
+
+When you run `colcon build`, ROS 2's `rosidl` code-generation pipeline parses your plain-text `.msg` and `.srv` files and automatically generates language-specific source files (Python modules and C++ `.hpp` headers). That is why you can directly `import` a message in Python or `#include` its header in C++.
+
+#### Primitive Data Types & Language Mapping
+
+Message and service definitions support primitive types, fixed/unbounded arrays (`type[]`), and nested messages from the same or other packages:
+
+| `.msg` / `.srv` Type | C++ Equivalent        | Python Equivalent | Notes                                |
+| -------------------- | --------------------- | ----------------- | ------------------------------------ |
+| `bool`               | `bool`                | `bool`            | `true` / `false` (`True` / `False`)  |
+| `int64`              | `int64_t`             | `int`             | Also `int8`, `int16`, `int32`, `uint*` |
+| `float64`            | `double`              | `float`           | Also `float32` (`float` in C++)      |
+| `string`             | `std::string`         | `str`             | UTF-8 text                           |
+| `<type>[]`           | `std::vector<<type>>` | `list`            | Dynamic array (e.g., `int64[]`)      |
+
+> **Nesting rule:** You can embed a `.msg` inside another `.msg` or inside a `.srv`, but you **cannot** embed a `.srv` inside another `.srv`.
+
+#### Standard & Common Interface Packages
+
+Before creating a custom interface, check whether a standard ROS 2 package already fits your hardware or sensor data (for example, in `ros2/example_interfaces` or `ros2/common_interfaces` on GitHub):
+
+| Package              | Example Interfaces                                  | Typical Use Case                                      |
+| -------------------- | --------------------------------------------------- | ----------------------------------------------------- |
+| `example_interfaces` | `Int64`, `String`, `AddTwoInts`, `SetBool`          | Simple primitives, learning, and basic service triggers |
+| `std_srvs`           | `Empty`, `SetBool`, `Trigger`                       | Generic empty or boolean service triggers             |
+| `geometry_msgs`      | `Twist` (`Vector3 linear`, `Vector3 angular`), `Pose` | Mobile robot velocity commands and poses             |
+| `sensor_msgs`        | `JointState` (`std_msgs/Header` + arrays), `Image`, `Imu`, `LaserScan` | Robotic arm encoders, cameras, IMUs, and lidars |
+
+If a common interface package (such as `shape_msgs`) is not yet installed, install it via `apt` by replacing underscores with dashes:
+
+```bash
+sudo apt install ros-jazzy-shape-msgs
+```
+
+Inspect a few standard composite interfaces from the terminal to see how existing `.msg` files reuse other messages and arrays:
+
+```bash
+ros2 interface show geometry_msgs/msg/Twist
+ros2 interface show sensor_msgs/msg/JointState
+```
+
+**Expected output (`geometry_msgs/msg/Twist`):**
+
+```text
+# This expresses velocity in free space broken into its linear and angular parts.
+
+Vector3  linear
+	float64 x
+	float64 y
+	float64 z
+Vector3  angular
+	float64 x
+	float64 y
+	float64 z
+```
+
+---
+
+### Create and Build Your First Custom `.msg`
+
+Instead of scattering `.msg` and `.srv` files across your Python or C++ packages, place **all** custom interfaces in one dedicated CMake interface package (conventionally `<app_name>_interfaces`). You only need to configure this package once—any Python or C++ node in your workspace can then depend on it cleanly without circular dependencies.
+
+#### 1. Create the Dedicated `my_robot_interfaces` Package
+
+Create `my_robot_interfaces` inside `~/ros2_ws/src` (omitting `--build-type` defaults to `ament_cmake`) and remove the unused `include/` and `src/` folders:
+
+```bash
+cd ~/ros2_ws/src
+ros2 pkg create my_robot_interfaces
+cd my_robot_interfaces
+rm -rf include src
+```
+
+#### 2. Configure `package.xml` & `CMakeLists.txt`
+
+Add the three `rosidl` tags required for interface generation to `package.xml`:
+
+- `<buildtool_depend>rosidl_default_generators</buildtool_depend>`
+- `<exec_depend>rosidl_default_runtime</exec_depend>`
+- `<member_of_group>rosidl_interface_packages</member_of_group>`
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_interfaces/package.xml`
+
+```xml
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>my_robot_interfaces</name>
+  <version>0.0.0</version>
+  <description>TODO: Package description</description>
+  <maintainer email="ed@todo.todo">ed</maintainer>
+  <license>TODO: License declaration</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+```
+
+Clean up `CMakeLists.txt` (remove the unused testing boilerplate) and configure `find_package(rosidl_default_generators REQUIRED)`, `rosidl_generate_interfaces(...)`, and `ament_export_dependencies(rosidl_default_runtime)`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_interfaces/CMakeLists.txt`
+
+```cmake
+cmake_minimum_required(VERSION 3.8)
+project(my_robot_interfaces)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# find dependencies
+find_package(ament_cmake REQUIRED)
+find_package(rosidl_default_generators REQUIRED)
+
+rosidl_generate_interfaces(${PROJECT_NAME}
+)
+
+ament_export_dependencies(rosidl_default_runtime)
+
+ament_package()
+```
+
+#### 3. Create `HardwareStatus.msg` & Register It
+
+Create a `msg/` directory inside `my_robot_interfaces/` and add `HardwareStatus.msg`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_interfaces
+mkdir msg
+touch msg/HardwareStatus.msg
+```
+
+Follow the ROS 2 naming rules for interface files and fields:
+
+- **Filename:** Use `UpperCamelCase` with no underscores, dashes, or redundant `Msg`/`Message` suffixes (e.g., `HardwareStatus.msg`, not `hardware_status.msg` or `HardwareStatusMsg.msg`).
+- **Field names:** Write one `<type> <snake_case_name>` per line with no commas or semicolons.
+
+##### **CREATED** `~/ros2_ws/src/my_robot_interfaces/msg/HardwareStatus.msg`
+
+```text
+float64 temperature
+bool are_motors_ready
+string debug_message
+```
+
+Register `"msg/HardwareStatus.msg"` inside `rosidl_generate_interfaces` in `CMakeLists.txt`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_interfaces/CMakeLists.txt`
+
+```cmake
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/HardwareStatus.msg"
+)
+```
+
+#### 4. Build, Source & Verify with `ros2 interface show`
+
+Build `my_robot_interfaces` from the workspace root, source the workspace, and confirm ROS 2 recognizes the new message before writing any node code:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_interfaces
+source install/setup.bash
+ros2 interface show my_robot_interfaces/msg/HardwareStatus
+```
+
+**Expected output:**
+
+```text
+float64 temperature
+bool are_motors_ready
+string debug_message
+```
+
+> **Important:** Make sure `ros2 interface show my_robot_interfaces/msg/HardwareStatus` prints your fields before moving on. If it fails, re-check `package.xml`, `CMakeLists.txt`, and run `source install/setup.bash`.
+
+---
+
+### Use Your Custom `.msg` in a Python Node
+
+Create a publisher node `hardware_status_publisher.py` in `my_py_pkg` that publishes `HardwareStatus` messages on `/hardware_status` every second.
+
+#### 1. Create the File & Refresh VS Code Environment
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch hardware_status_publisher.py
+chmod +x hardware_status_publisher.py
+```
+
+> **VS Code IntelliSense tip:** If VS Code was already open before you built `my_robot_interfaces`, `from my_robot_interfaces.msg import HardwareStatus` may show an unresolved import warning. Close VS Code completely, open a fresh terminal (or run `source ~/ros2_ws/install/setup.bash`), and relaunch VS Code from `~/ros2_ws/src` (`code .`) so the Python/ROS extensions pick up the newly built interface.
+
+#### 2. Add Dependency, Write Node & Register Executable
+
+Add `<depend>my_robot_interfaces</depend>` to `my_py_pkg/package.xml`:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/package.xml`
+
+```xml
+  <depend>rclpy</depend>
+  <depend>example_interfaces</depend>
+  <depend>my_robot_interfaces</depend>
+```
+
+Write `hardware_status_publisher.py` using the OOP node template:
+
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/hardware_status_publisher.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from my_robot_interfaces.msg import HardwareStatus
+
+
+class HardwareStatusPublisherNode(Node):
+    def __init__(self):
+        super().__init__("hardware_status_publisher")
+        self.hw_status_pub_ = self.create_publisher(HardwareStatus, "hardware_status", 10)
+        self.timer_ = self.create_timer(1.0, self.publish_hw_status)
+        self.get_logger().info("Hw status publisher has been started.")
+
+    def publish_hw_status(self):
+        msg = HardwareStatus()
+        msg.temperature = 43.7
+        msg.are_motors_ready = True
+        msg.debug_message = "Nothing special"
+        self.hw_status_pub_.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = HardwareStatusPublisherNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Register the `hw_status_publisher` entry point in `my_py_pkg/setup.py`:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main",
+            "number_publisher = my_py_pkg.number_publisher:main",
+            "number_counter = my_py_pkg.number_counter:main",
+            "add_two_ints_server = my_py_pkg.add_two_ints_server:main",
+            "add_two_ints_client_no_oop = my_py_pkg.add_two_ints_client_no_oop:main",
+            "add_two_ints_client = my_py_pkg.add_two_ints_client:main",
+            "hw_status_publisher = my_py_pkg.hardware_status_publisher:main"
+        ],
+    },
+```
+
+#### 3. Build, Source All Terminals & Verify Output
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+In **Terminal 1**, start the publisher:
+
+```bash
+ros2 run my_py_pkg hw_status_publisher
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [1700000000.123456789] [hardware_status_publisher]: Hw status publisher has been started.
+```
+
+In **Terminal 2**, make sure the workspace is sourced (or open a fresh terminal so `~/.bashrc` sources the newly built interface), then echo `/hardware_status`:
+
+```bash
+source ~/ros2_ws/install/setup.bash
+ros2 topic list
+ros2 topic echo /hardware_status
+```
+
+**Expected output (Terminal 2):**
+
+```text
+temperature: 43.7
+are_motors_ready: true
+debug_message: Nothing special
+---
+temperature: 43.7
+are_motors_ready: true
+debug_message: Nothing special
+---
+```
+
+> If `ros2 topic echo /hardware_status` reports an invalid/unknown message type, that terminal was opened **before** you built `my_robot_interfaces`. Run `source ~/ros2_ws/install/setup.bash` (or close and reopen your terminals) and retry.
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+### Use Your Custom `.msg` in a C++ Node
+
+Implement the equivalent publisher in `my_cpp_pkg` to see how `UpperCamelCase` message filenames map to `snake_case` C++ headers.
+
+#### 1. Create `hardware_status_publisher.cpp` & Configure VS Code C++ Include Path
+
+```bash
+cd ~/ros2_ws/src/my_cpp_pkg/src
+touch hardware_status_publisher.cpp
+```
+
+When ROS 2 generates C++ headers for `HardwareStatus.msg`, every uppercase boundary becomes an underscore in the header filename:
+
+```cpp
+#include "my_robot_interfaces/msg/hardware_status.hpp"
+```
+
+> **VS Code C++ IntelliSense tip:** By default, `.vscode/c_cpp_properties.json` (in `~/ros2_ws/src/.vscode/`) only includes `/opt/ros/jazzy/include/**`, not packages installed in your workspace. To enable autocompletion for all interfaces in `my_robot_interfaces`, find the install include directory (`realpath ~/ros2_ws/install/my_robot_interfaces/include`) and add it to `includePath` (replace `ed` with your Linux username):
+>
+> ```json
+> "includePath": [
+>     "/opt/ros/jazzy/include/**",
+>     "/home/ed/ros2_ws/install/my_robot_interfaces/include/**"
+> ]
+> ```
+>
+> You only need to add this path once per custom interface package (as long as you always launch `code .` from `~/ros2_ws/src`).
+
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/hardware_status_publisher.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "my_robot_interfaces/msg/hardware_status.hpp"
+
+using namespace std::chrono_literals;
+
+class HardwareStatusPublisherNode : public rclcpp::Node
+{
+public:
+    HardwareStatusPublisherNode() : Node("hardware_status_publisher")
+    {
+        pub_ = this->create_publisher<my_robot_interfaces::msg::HardwareStatus>(
+            "hardware_status", 10);
+        timer_ = this->create_wall_timer(
+            1s,
+            std::bind(&HardwareStatusPublisherNode::publishHardwareStatus, this));
+        RCLCPP_INFO(this->get_logger(), "Hardware status publisher has been started");
+    }
+
+private:
+    void publishHardwareStatus()
+    {
+        auto msg = my_robot_interfaces::msg::HardwareStatus();
+        msg.temperature = 57.2;
+        msg.are_motors_ready = false;
+        msg.debug_message = "Motors are too hot!";
+        pub_->publish(msg);
+    }
+
+    rclcpp::Publisher<my_robot_interfaces::msg::HardwareStatus>::SharedPtr pub_;
+    rclcpp::TimerBase::SharedPtr timer_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<HardwareStatusPublisherNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+#### 2. Update `package.xml` & `CMakeLists.txt`
+
+Add `<depend>my_robot_interfaces</depend>` to `my_cpp_pkg/package.xml`:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/package.xml`
+
+```xml
+  <depend>rclcpp</depend>
+  <depend>example_interfaces</depend>
+  <depend>my_robot_interfaces</depend>
+```
+
+Find `my_robot_interfaces`, declare `hw_status_publisher`, link its dependencies, and add it to `install(TARGETS ...)` in `my_cpp_pkg/CMakeLists.txt`:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(example_interfaces REQUIRED)
+find_package(my_robot_interfaces REQUIRED)
+...
+add_executable(hw_status_publisher src/hardware_status_publisher.cpp)
+ament_target_dependencies(hw_status_publisher rclcpp my_robot_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  smartphone
+  number_publisher
+  number_counter
+  add_two_ints_server
+  add_two_ints_client_no_oop
+  add_two_ints_client
+  hw_status_publisher
+  DESTINATION lib/${PROJECT_NAME}
+)
+```
+
+#### 3. Build, Run & Verify Output
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+In **Terminal 1**, start the C++ publisher:
+
+```bash
+ros2 run my_cpp_pkg hw_status_publisher
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [1700000000.123456789] [hardware_status_publisher]: Hardware status publisher has been started
+```
+
+In **Terminal 2**, inspect the topic type and live values:
+
+```bash
+ros2 topic info /hardware_status
+ros2 topic echo /hardware_status
+```
+
+**Expected output (Terminal 2):**
+
+```text
+Type: my_robot_interfaces/msg/HardwareStatus
+Publisher count: 1
+Subscription count: 0
+```
+
+```text
+temperature: 57.2
+are_motors_ready: false
+debug_message: Motors are too hot!
+---
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+### Create and Build Your First Custom `.srv`
+
+Because `my_robot_interfaces` is already configured with `rosidl_default_generators` and `rosidl_default_runtime`, adding a custom service only requires creating a `.srv` file and adding one line to `CMakeLists.txt`.
+
+#### 1. Create `ComputeRectangleArea.srv`
+
+Create a `srv/` directory inside `my_robot_interfaces/` and add `ComputeRectangleArea.srv`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_interfaces
+mkdir srv
+touch srv/ComputeRectangleArea.srv
+```
+
+- **Naming convention:** Start `.srv` filenames with a **verb** in `UpperCamelCase` (since services perform an action or computation, e.g., `ComputeRectangleArea.srv`, `SetLed.srv`) and omit redundant `Srv`/`Service` suffixes.
+- **Separator:** Always include `---` between the request fields (top) and response fields (bottom)—even if one or both sides are empty.
+
+##### **CREATED** `~/ros2_ws/src/my_robot_interfaces/srv/ComputeRectangleArea.srv`
+
+```text
+float64 length
+float64 width
+---
+float64 area
+```
+
+#### 2. Register in `CMakeLists.txt`, Build & Verify
+
+Add `"srv/ComputeRectangleArea.srv"` on its own line (no commas) inside `rosidl_generate_interfaces`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_interfaces/CMakeLists.txt`
+
+```cmake
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/HardwareStatus.msg"
+  "srv/ComputeRectangleArea.srv"
+)
+```
+
+Build `my_robot_interfaces`, source the workspace, and inspect the generated service interface:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_interfaces
+source install/setup.bash
+ros2 interface show my_robot_interfaces/srv/ComputeRectangleArea
+```
+
+**Expected output:**
+
+```text
+float64 length
+float64 width
+---
+float64 area
+```
+
+> If `colcon build` prints a warning about messages/services already existing in an underlying overlay when rebuilding the same workspace, you can safely ignore it as long as you always build in `~/ros2_ws`.
+
+You can now use `ComputeRectangleArea` in either language just like built-in services:
+
+- **Python:** `from my_robot_interfaces.srv import ComputeRectangleArea`
+- **C++:** `#include "my_robot_interfaces/srv/compute_rectangle_area.hpp"`
+
+---
+
+### Introspect Interfaces with the `ros2` Command Line
+
+All `ros2 interface` commands work identically for pre-installed packages (`example_interfaces`, `sensor_msgs`, `geometry_msgs`) and your custom workspace packages (`my_robot_interfaces`)—provided the terminal is sourced after your latest build.
+
+| Command                                | Purpose                                                    |
+| -------------------------------------- | ---------------------------------------------------------- |
+| `ros2 interface list`                  | List every installed/sourced `.msg`, `.srv`, and `.action` |
+| `ros2 interface package <pkg_name>`    | List all interfaces belonging to a specific package        |
+| `ros2 interface show <interface_type>` | Print the full field definition of a `.msg` or `.srv`      |
+
+#### 1. Discover Available Interfaces (`list`, `package`, `show`)
+
+```bash
+ros2 interface list
+ros2 interface package my_robot_interfaces
+ros2 interface package sensor_msgs
+ros2 interface show sensor_msgs/msg/MagneticField
+```
+
+**Expected output (`ros2 interface package my_robot_interfaces`):**
+
+```text
+my_robot_interfaces/msg/HardwareStatus
+my_robot_interfaces/srv/ComputeRectangleArea
+```
+
+#### 2. Discover Interfaces Used by Active Nodes
+
+When a node is running, you can inspect which interface its topics or services use from either `ros2 node info` or the dedicated topic/service commands:
+
+```bash
+# Terminal 1 (test with a topic publisher)
+ros2 run my_cpp_pkg hw_status_publisher
+
+# Terminal 2
+ros2 node list
+ros2 node info /hardware_status_publisher
+ros2 topic info /hardware_status
+```
+
+Stop Terminal 1 (`Ctrl + C`), then repeat with a service server (`add_two_ints_server`):
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg add_two_ints_server
+
+# Terminal 2
+ros2 node info /add_two_ints_server
+ros2 service list
+ros2 service type /add_two_ints
+```
+
+Stop Terminal 1 with `Ctrl + C`.
+
+---
+
+### Activity: Battery & LED Panel System
+
+Build a complete two-node system combining a custom `.msg` topic, a custom `.srv` service, input validation, and a timed state machine.
+
+![Battery and LED Panel Architecture](images/interfaces-activity.png "Battery and LED Panel Architecture")
+
+#### Specifications
+
+- **Custom Interfaces (`my_robot_interfaces`):**
+  - `LedStateArray.msg`: `int64[] led_states` (represents 3 LEDs initialized to `[0, 0, 0]`, where `0` = off and `1` = on).
+  - `SetLed.srv`: Request `int64 led_number` (0-indexed: `0`, `1`, `2`) and `int64 state` (`0` or `1`); Response `bool success`.
+- **`led_panel` node:**
+  - Publishes the current LED array to `/led_panel_state` every `5.0` seconds **and** immediately whenever a valid `/set_led` request changes an LED.
+  - Exposes the `/set_led` service server and validates both `led_number` and `state` before modifying `led_states`.
+- **`battery` node:**
+  - Simulates a 10-second battery cycle checked at `10 Hz` (`0.1s` timer): starts `"full"`, becomes `"empty"` after `4.0` seconds, returns to `"full"` after `6.0` seconds, and repeats.
+  - Uses a `/set_led` service client to turn **on** the 3rd LED (`led_number = 2, state = 1`) when empty and turn it **off** (`led_number = 2, state = 0`) when full.
+
+---
+
+#### 1. Create `LedStateArray.msg` & Build `led_panel.py` (Publisher Step)
+
+Create `LedStateArray.msg` in `~/ros2_ws/src/my_robot_interfaces/msg/` and register it in `CMakeLists.txt`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_interfaces/msg
+touch LedStateArray.msg
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_interfaces/msg/LedStateArray.msg`
+
+```text
+int64[] led_states
+```
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_interfaces/CMakeLists.txt`
+
+```cmake
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/HardwareStatus.msg"
+  "msg/LedStateArray.msg"
+  "srv/ComputeRectangleArea.srv"
+)
+```
+
+Build `my_robot_interfaces`, source all terminals (and restart VS Code from a sourced terminal so Pylance resolves `LedStateArray`), and verify:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_interfaces
+source install/setup.bash
+ros2 interface show my_robot_interfaces/msg/LedStateArray
+```
+
+**Expected output:**
+
+```text
+int64[] led_states
+```
+
+Create `led_panel.py` first with only the `led_states_` array, publisher, and `5.0s` timer so you can verify `/led_panel_state` output before adding the service:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch led_panel.py
+chmod +x led_panel.py
+```
+
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/led_panel.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from my_robot_interfaces.msg import LedStateArray
+
+
+class LEDPanelNode(Node):
+    def __init__(self):
+        super().__init__("led_panel")
+        self.led_states_ = [0, 0, 0]
+        self.led_states_pub_ = self.create_publisher(
+            LedStateArray, "led_panel_state", 10)
+        self.led_states_timer_ = self.create_timer(
+            5.0, self.publish_led_states)
+        self.get_logger().info("LED panel node has been started.")
+
+    def publish_led_states(self):
+        msg = LedStateArray()
+        msg.led_states = self.led_states_
+        self.led_states_pub_.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = LEDPanelNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Register `led_panel` in `my_py_pkg/setup.py`:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+            "hw_status_publisher = my_py_pkg.hardware_status_publisher:main",
+            "led_panel = my_py_pkg.led_panel:main"
+```
+
+Build with `--symlink-install`, source, and verify the array topic:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg led_panel
+
+# Terminal 2
+ros2 topic echo /led_panel_state
+```
+
+**Expected output (Terminal 2 — prints every 5 seconds):**
+
+```text
+led_states:
+- 0
+- 0
+- 0
+---
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+#### 2. Create `SetLed.srv` & Add the Service Server to `led_panel.py` (Final Python Code)
+
+Create `SetLed.srv` in `~/ros2_ws/src/my_robot_interfaces/srv/` and register it in `CMakeLists.txt`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_interfaces/srv
+touch SetLed.srv
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_interfaces/srv/SetLed.srv`
+
+```text
+int64 led_number
+int64 state
+---
+bool success
+```
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_interfaces/CMakeLists.txt`
+
+```cmake
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/HardwareStatus.msg"
+  "msg/LedStateArray.msg"
+  "srv/ComputeRectangleArea.srv"
+  "srv/SetLed.srv"
+)
+```
+
+Build `my_robot_interfaces`, restart/re-source terminals (and restart VS Code from a sourced terminal), and verify:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_interfaces
+source install/setup.bash
+ros2 interface show my_robot_interfaces/srv/SetLed
+```
+
+**Expected output:**
+
+```text
+int64 led_number
+int64 state
+---
+bool success
+```
+
+Update `led_panel.py` to add `self.set_led_service_` and `callback_set_led`. Validate that `0 <= led_number < len(self.led_states_)` and `state in [0, 1]`, and call `self.publish_led_states()` immediately after updating `self.led_states_[led_number]` so subscribers don't have to wait up to 5 seconds for the timer.
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/led_panel.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from my_robot_interfaces.msg import LedStateArray
+from my_robot_interfaces.srv import SetLed
+
+
+class LEDPanelNode(Node):
+    def __init__(self):
+        super().__init__("led_panel")
+        self.led_states_ = [0, 0, 0]
+        self.led_states_pub_ = self.create_publisher(
+            LedStateArray, "led_panel_state", 10)
+        self.led_states_timer_ = self.create_timer(
+            5.0, self.publish_led_states)
+        self.set_led_service_ = self.create_service(
+            SetLed, "set_led", self.callback_set_led)
+        self.get_logger().info("LED panel node has been started.")
+
+    def publish_led_states(self):
+        msg = LedStateArray()
+        msg.led_states = self.led_states_
+        self.led_states_pub_.publish(msg)
+
+    def callback_set_led(self, request: SetLed.Request, response: SetLed.Response):
+        led_number = request.led_number
+        state = request.state
+
+        if led_number >= len(self.led_states_) or led_number < 0:
+            response.success = False
+            return response
+
+        if state not in [0, 1]:
+            response.success = False
+            return response
+
+        self.led_states_[led_number] = state
+        self.publish_led_states()
+        response.success = True
+        return response
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = LEDPanelNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Test `led_panel` directly from the CLI across three terminals (`--symlink-install` picks up the Python changes immediately):
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg led_panel
+
+# Terminal 2
+ros2 topic echo /led_panel_state
+
+# Terminal 3 — test valid call, then invalid index and invalid state
+ros2 service call /set_led my_robot_interfaces/srv/SetLed "{led_number: 0, state: 1}"
+ros2 service call /set_led my_robot_interfaces/srv/SetLed "{led_number: 4, state: 1}"
+ros2 service call /set_led my_robot_interfaces/srv/SetLed "{led_number: 0, state: 2}"
+```
+
+**Expected output (Terminal 3):**
+
+```text
+# Valid call ({led_number: 0, state: 1})
+response:
+my_robot_interfaces.srv.SetLed_Response(success=True)
+
+# Invalid index ({led_number: 4, state: 1}) & invalid state ({led_number: 0, state: 2})
+response:
+my_robot_interfaces.srv.SetLed_Response(success=False)
+```
+
+In **Terminal 2**, `[1, 0, 0]` appears immediately after the first call without waiting 5 seconds. Stop all terminals with `Ctrl + C`.
+
+---
+
+#### 3. Create `battery.py` Incrementally (Timer Cycle First, Then Client)
+
+Create `battery.py` inside `~/ros2_ws/src/my_py_pkg/my_py_pkg/`:
+
+```bash
+cd ~/ros2_ws/src/my_py_pkg/my_py_pkg
+touch battery.py
+chmod +x battery.py
+```
+
+##### Step 3a: Implement & Verify the 4s / 6s Battery State Machine
+
+First build the `0.1s` timer, `get_current_time_seconds()` helper (`self.get_clock().now().seconds_nanoseconds()`), and `check_battery_state()` logic so you can verify the 10-second cycle before adding the service client:
+
+##### **CREATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/battery.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+
+
+class BatteryNode(Node):
+    def __init__(self):
+        super().__init__("battery")
+        self.battery_state_ = "full"
+        self.last_time_battery_state_changed_ = self.get_current_time_seconds()
+        self.battery_timer_ = self.create_timer(0.1, self.check_battery_state)
+        self.get_logger().info("Battery node has been started.")
+
+    def get_current_time_seconds(self):
+        seconds, nanoseconds = self.get_clock().now().seconds_nanoseconds()
+        return seconds + nanoseconds / 1000000000.0
+
+    def check_battery_state(self):
+        time_now = self.get_current_time_seconds()
+        if self.battery_state_ == "full":
+            if time_now - self.last_time_battery_state_changed_ > 4.0:
+                self.battery_state_ = "empty"
+                self.get_logger().info("Battery is empty! Charging...")
+                self.last_time_battery_state_changed_ = time_now
+        elif self.battery_state_ == "empty":
+            if time_now - self.last_time_battery_state_changed_ > 6.0:
+                self.battery_state_ = "full"
+                self.get_logger().info("Battery is now full.")
+                self.last_time_battery_state_changed_ = time_now
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = BatteryNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Register `battery` in `my_py_pkg/setup.py`:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "py_node = my_py_pkg.my_first_node:main",
+            "robot_news_station = my_py_pkg.robot_news_station:main",
+            "smartphone = my_py_pkg.smartphone:main",
+            "number_publisher = my_py_pkg.number_publisher:main",
+            "number_counter = my_py_pkg.number_counter:main",
+            "add_two_ints_server = my_py_pkg.add_two_ints_server:main",
+            "add_two_ints_client_no_oop = my_py_pkg.add_two_ints_client_no_oop:main",
+            "add_two_ints_client = my_py_pkg.add_two_ints_client:main",
+            "hw_status_publisher = my_py_pkg.hardware_status_publisher:main",
+            "led_panel = my_py_pkg.led_panel:main",
+            "battery = my_py_pkg.battery:main"
+        ],
+    },
+```
+
+Build with `--symlink-install`, source, and run `battery` alone to verify the 4s / 6s timestamps:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+ros2 run my_py_pkg battery
+```
+
+**Expected output:**
+
+```text
+[INFO] [1700000000.000000000] [battery]: Battery node has been started.
+[INFO] [1700000004.100000000] [battery]: Battery is empty! Charging...
+[INFO] [1700000010.200000000] [battery]: Battery is now full.
+[INFO] [1700000014.300000000] [battery]: Battery is empty! Charging...
+```
+
+Stop with `Ctrl + C`.
+
+##### Step 3b: Add the `/set_led` Service Client (Final Python Code)
+
+Import `SetLed`, create `self.set_led_client_`, and call `self.call_set_led(2, 1)` when empty and `self.call_set_led(2, 0)` when full:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/battery.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from my_robot_interfaces.srv import SetLed
+
+
+class BatteryNode(Node):
+    def __init__(self):
+        super().__init__("battery")
+        self.battery_state_ = "full"
+        self.last_time_battery_state_changed_ = self.get_current_time_seconds()
+        self.battery_timer_ = self.create_timer(0.1, self.check_battery_state)
+        self.set_led_client_ = self.create_client(SetLed, "set_led")
+        self.get_logger().info("Battery node has been started.")
+
+    def get_current_time_seconds(self):
+        seconds, nanoseconds = self.get_clock().now().seconds_nanoseconds()
+        return seconds + nanoseconds / 1000000000.0
+
+    def check_battery_state(self):
+        time_now = self.get_current_time_seconds()
+        if self.battery_state_ == "full":
+            if time_now - self.last_time_battery_state_changed_ > 4.0:
+                self.battery_state_ = "empty"
+                self.get_logger().info("Battery is empty! Charging...")
+                self.call_set_led(2, 1)
+                self.last_time_battery_state_changed_ = time_now
+        elif self.battery_state_ == "empty":
+            if time_now - self.last_time_battery_state_changed_ > 6.0:
+                self.battery_state_ = "full"
+                self.get_logger().info("Battery is now full.")
+                self.call_set_led(2, 0)
+                self.last_time_battery_state_changed_ = time_now
+
+    def call_set_led(self, led_number, state):
+        while not self.set_led_client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for Set Led service")
+
+        request = SetLed.Request()
+        request.led_number = led_number
+        request.state = state
+
+        future = self.set_led_client_.call_async(request)
+        future.add_done_callback(self.callback_call_set_led)
+
+    def callback_call_set_led(self, future):
+        response: SetLed.Response = future.result()
+        if response.success:
+            self.get_logger().info("LED state was changed")
+        else:
+            self.get_logger().info("LED not changed")
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = BatteryNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Run the complete Python pipeline across three terminals:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg led_panel
+
+# Terminal 2
+ros2 topic echo /led_panel_state
+
+# Terminal 3
+ros2 run my_py_pkg battery
+```
+
+**Expected output (Terminal 2 — `/led_panel_state`):**
+
+```text
+led_states:
+- 0
+- 0
+- 0
+---
+led_states:
+- 0
+- 0
+- 1
+---
+led_states:
+- 0
+- 0
+- 0
+---
+```
+
+**Expected output (Terminal 3 — `battery`):**
+
+```text
+[INFO] [1700000000.000000000] [battery]: Battery node has been started.
+[INFO] [1700000004.100000000] [battery]: Battery is empty! Charging...
+[INFO] [1700000004.105000000] [battery]: LED state was changed
+[INFO] [1700000010.200000000] [battery]: Battery is now full.
+[INFO] [1700000010.205000000] [battery]: LED state was changed
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+#### 4. Complete C++ Solution (`my_cpp_pkg`)
+
+Create `led_panel.cpp` and `battery.cpp` inside `~/ros2_ws/src/my_cpp_pkg/src/`:
+
+```bash
+cd ~/ros2_ws/src/my_cpp_pkg/src
+touch led_panel.cpp battery.cpp
+```
+
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/led_panel.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "my_robot_interfaces/msg/led_state_array.hpp"
+#include "my_robot_interfaces/srv/set_led.hpp"
+
+using namespace std::chrono_literals;
+using namespace std::placeholders;
+
+class LedPanelNode : public rclcpp::Node
+{
+public:
+    LedPanelNode() : Node("led_panel"), led_states_(3, 0)
+    {
+        led_states_publisher_ =
+            this->create_publisher<my_robot_interfaces::msg::LedStateArray>("led_panel_state", 10);
+        led_states_timer_ =
+            this->create_wall_timer(5s, std::bind(&LedPanelNode::publishLedStates, this));
+        set_led_service_ = this->create_service<my_robot_interfaces::srv::SetLed>(
+            "set_led",
+            std::bind(&LedPanelNode::callbackSetLed, this, _1, _2));
+        RCLCPP_INFO(this->get_logger(), "Led panel node has been started");
+    }
+
+private:
+    void publishLedStates()
+    {
+        auto msg = my_robot_interfaces::msg::LedStateArray();
+        msg.led_states = led_states_;
+        led_states_publisher_->publish(msg);
+    }
+
+    void callbackSetLed(const my_robot_interfaces::srv::SetLed::Request::SharedPtr request,
+                        const my_robot_interfaces::srv::SetLed::Response::SharedPtr response)
+    {
+        int64_t led_number = request->led_number;
+        int64_t state = request->state;
+
+        if (led_number >= (int64_t)led_states_.size() || led_number < 0)
+        {
+            response->success = false;
+            return;
+        }
+
+        if (state != 0 && state != 1)
+        {
+            response->success = false;
+            return;
+        }
+
+        led_states_.at(led_number) = state;
+        response->success = true;
+        publishLedStates();
+    }
+
+    std::vector<int64_t> led_states_;
+
+    rclcpp::Publisher<my_robot_interfaces::msg::LedStateArray>::SharedPtr led_states_publisher_;
+    rclcpp::TimerBase::SharedPtr led_states_timer_;
+    rclcpp::Service<my_robot_interfaces::srv::SetLed>::SharedPtr set_led_service_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<LedPanelNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+In `battery.cpp`, `this->get_clock()->now().seconds()` returns the current time directly as a `double`, and `wait_for_service(1s)` runs in the constructor so the node waits for `/set_led` before starting the battery timer.
+
+##### **CREATED** `~/ros2_ws/src/my_cpp_pkg/src/battery.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "my_robot_interfaces/srv/set_led.hpp"
+
+using namespace std::chrono_literals;
+using namespace std::placeholders;
+
+class BatteryNode : public rclcpp::Node
+{
+public:
+    BatteryNode() : Node("battery"), battery_state_("full")
+    {
+        last_time_battery_state_changed_ = this->get_clock()->now().seconds();
+        battery_timer_ = this->create_wall_timer(
+            0.1s,
+            std::bind(&BatteryNode::checkBatteryState, this));
+        set_led_client_ = this->create_client<my_robot_interfaces::srv::SetLed>("set_led");
+        while (!set_led_client_->wait_for_service(1s))
+        {
+            RCLCPP_WARN(this->get_logger(), "Waiting for Service Server to be up...");
+        }
+        RCLCPP_INFO(this->get_logger(), "Battery node has been started.");
+    }
+
+private:
+    void checkBatteryState()
+    {
+        double time_now = this->get_clock()->now().seconds();
+        if (battery_state_ == "full")
+        {
+            if (time_now - last_time_battery_state_changed_ > 4.0)
+            {
+                RCLCPP_INFO(this->get_logger(), "Battery is empty! Charging battery...");
+                battery_state_ = "empty";
+                last_time_battery_state_changed_ = time_now;
+                callSetLed(2, 1);
+            }
+        }
+        else
+        {
+            if (time_now - last_time_battery_state_changed_ > 6.0)
+            {
+                RCLCPP_INFO(this->get_logger(), "Battery is now full again.");
+                battery_state_ = "full";
+                last_time_battery_state_changed_ = time_now;
+                callSetLed(2, 0);
+            }
+        }
+    }
+
+    void callSetLed(int led_number, int state)
+    {
+        auto request = std::make_shared<my_robot_interfaces::srv::SetLed::Request>();
+        request->led_number = led_number;
+        request->state = state;
+
+        auto future = set_led_client_->async_send_request(
+            request, std::bind(&BatteryNode::callbackCallSetLed, this, _1));
+    }
+
+    void callbackCallSetLed(rclcpp::Client<my_robot_interfaces::srv::SetLed>::SharedFuture future)
+    {
+        auto response = future.get();
+        if (response->success) {
+            RCLCPP_INFO(this->get_logger(), "LED state was changed");
+        }
+        else {
+            RCLCPP_INFO(this->get_logger(), "LED not changed");
+        }
+    }
+
+    std::string battery_state_;
+    double last_time_battery_state_changed_;
+
+    rclcpp::TimerBase::SharedPtr battery_timer_;
+    rclcpp::Client<my_robot_interfaces::srv::SetLed>::SharedPtr set_led_client_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<BatteryNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+Register `led_panel` and `battery` in `my_cpp_pkg/CMakeLists.txt`:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/CMakeLists.txt`
+
+```cmake
+add_executable(hw_status_publisher src/hardware_status_publisher.cpp)
+ament_target_dependencies(hw_status_publisher rclcpp my_robot_interfaces)
+
+add_executable(led_panel src/led_panel.cpp)
+ament_target_dependencies(led_panel rclcpp my_robot_interfaces)
+
+add_executable(battery src/battery.cpp)
+ament_target_dependencies(battery rclcpp my_robot_interfaces)
+
+install(TARGETS
+  cpp_node
+  robot_news_station
+  smartphone
+  number_publisher
+  number_counter
+  add_two_ints_server
+  add_two_ints_client_no_oop
+  add_two_ints_client
+  hw_status_publisher
+  led_panel
+  battery
+  DESTINATION lib/${PROJECT_NAME}
+)
+```
+
+Build `my_cpp_pkg`, source, and test across three terminals (you can also mix languages, such as running the C++ `led_panel` with the Python `battery` node):
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg led_panel
+
+# Terminal 2
+ros2 topic echo /led_panel_state
+
+# Terminal 3
+ros2 run my_cpp_pkg battery
 ```
 
 Stop all terminals with `Ctrl + C`.
