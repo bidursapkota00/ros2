@@ -14,6 +14,7 @@
 6. [Custom ROS 2 Interfaces](#custom-ros-2-interfaces)
 7. [ROS 2 Parameters](#ros-2-parameters)
 8. [ROS 2 Launch Files](#ros-2-launch-files)
+9. [Turtlesim "Catch Them All" Project](#turtlesim-catch-them-all-project)
 
 ---
 
@@ -7575,3 +7576,1648 @@ rqt_graph
 ```
 
 `smartphone` prints news from all five stations (`Giskard`, `BB8`, `Daneel`, `Jander`, `C3PO`) and `rqt_graph` matches the target diagram. Stop all terminals with `Ctrl + C`.
+
+---
+
+## Turtlesim "Catch Them All" Project
+
+### Project Overview & Architecture
+
+This capstone project combines nodes, topics, services, custom interfaces, parameters, and launch files into a complete multi-node application using `turtlesim`: a master turtle (`turtle1`) continuously chases and removes newly spawned target turtles across the arena.
+
+![Turtlesim Catch Them All Final Output](images/final-output.gif "Turtlesim Catch Them All Final Output")
+
+#### System Architecture
+
+The application splits responsibilities across three nodes:
+
+| Component                                        | Role                                                                                                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `turtlesim_node` (`turtlesim`)                   | Simulates the 2D arena (`0.0–11.0`), publishes `/turtle1/pose`, subscribes to `/turtle1/cmd_vel`, and serves `/spawn` and `/kill`.                |
+| `turtle_controller` (`turtlesim_catch_them_all`) | Runs a `100 Hz` P-controller loop on `/turtle1/pose` → `/turtle1/cmd_vel`, picks targets from `/alive_turtles`, and calls `/catch_turtle`.        |
+| `turtle_spawner` (`turtlesim_catch_them_all`)    | Calls `/spawn` on a timer, tracks alive turtles, publishes `/alive_turtles`, and serves `/catch_turtle` by calling `/kill` and updating the list. |
+
+![Turtlesim Catch Them All Node Graph](images/turtlesim-project.webp "Turtlesim Catch Them All Node Graph")
+
+#### Build Roadmap (6 Incremental Steps)
+
+1. **Step 1 — P-Controller (`turtle_controller`):** Subscribe to `/turtle1/pose` and publish `/turtle1/cmd_vel` to drive `turtle1` to a hardcoded target point.
+2. **Step 2 — Turtle Spawner (`turtle_spawner`):** Call `/spawn` periodically with random coordinates and unique names.
+3. **Step 3 — Alive Turtles Topic (`/alive_turtles`):** Define `Turtle.msg` and `TurtleArray.msg`, publish active targets from `turtle_spawner`, and chase the first target in `turtle_controller`.
+4. **Step 4 — Catch & Kill Service (`/catch_turtle`):** Define `CatchTurtle.srv`, call `/catch_turtle` when `turtle1` reaches a target, invoke `/kill`, and republish `/alive_turtles`.
+5. **Step 5 — Closest-Target Selection:** Upgrade `turtle_controller` to compute distances to all alive turtles and prioritize the closest one.
+6. **Step 6 — Parameters & Bringup Launch:** Expose `catch_closest_turtle_first`, `turtle_name_prefix`, and `spawn_frequency`, and launch everything with `my_robot_bringup`.
+
+---
+
+### Step 1: Control `turtle1` to Reach a Target Point (`turtle_controller.py`)
+
+#### 1. Inspect `turtlesim` Topics & Interfaces
+
+Start `turtlesim_node` in **Terminal 1** and inspect its topics and message definitions in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 topic list
+ros2 topic echo /turtle1/pose
+```
+
+**Expected output (Terminal 2 — `ros2 topic echo /turtle1/pose`):**
+
+```text
+x: 5.544444561004639
+y: 5.544444561004639
+theta: 0.0
+linear_velocity: 0.0
+angular_velocity: 0.0
+---
+```
+
+`turtle1` starts at the center `(5.5, 5.5)` facing `theta = 0.0` radians (right) inside an `11.0 × 11.0` arena. Inspect both `/turtle1/pose` and `/turtle1/cmd_vel` types and launch `rqt_graph` (uncheck **Hide** filters to view `/turtlesim`'s publishers and subscribers):
+
+```bash
+# Terminal 2
+ros2 topic info /turtle1/pose
+ros2 interface show turtlesim/msg/Pose
+ros2 topic info /turtle1/cmd_vel
+ros2 interface show geometry_msgs/msg/Twist
+rqt_graph
+```
+
+**Expected output (`ros2 interface show`):**
+
+```text
+# turtlesim/msg/Pose
+float32 x
+float32 y
+float32 theta
+float32 linear_velocity
+float32 angular_velocity
+```
+
+```text
+# geometry_msgs/msg/Twist
+Vector3  linear
+	float64 x
+	float64 y
+	float64 z
+Vector3  angular
+	float64 x
+	float64 y
+	float64 z
+```
+
+Keep `turtlesim_node` running (or stop with `Ctrl + C` while creating the package).
+
+#### 2. Create the `turtlesim_catch_them_all` Package
+
+Create a dedicated Python package in `~/ros2_ws/src` with `rclpy` and `turtlesim` dependencies:
+
+```bash
+cd ~/ros2_ws/src
+ros2 pkg create turtlesim_catch_them_all --build-type ament_python --dependencies rclpy turtlesim
+```
+
+Create and make executable `turtle_controller.py`:
+
+```bash
+cd ~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all
+touch turtle_controller.py
+chmod +x turtle_controller.py
+```
+
+Add `geometry_msgs` (and `my_robot_interfaces`, which we will use in Steps 3–4) to `package.xml`:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/package.xml`
+
+```xml
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>turtlesim_catch_them_all</name>
+  <version>0.0.0</version>
+  <description>TODO: Package description</description>
+  <maintainer email="ed@todo.todo">ed</maintainer>
+  <license>TODO: License declaration</license>
+
+  <depend>rclpy</depend>
+  <depend>turtlesim</depend>
+  <depend>geometry_msgs</depend>
+  <depend>my_robot_interfaces</depend>
+
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
+```
+
+#### 3. Implement the `100 Hz` P-Controller Loop
+
+Separate topic I/O from control logic: `callback_pose` stores the latest `Pose`, while a `0.01s` (`100 Hz`) timer runs `control_loop`:
+
+1. Guard against startup before the first pose arrives (`if self.pose_ == None: return`).
+2. Compute Euclidean distance to the temporary target `(8.0, 4.0)`:
+   $$\text{distance} = \sqrt{\Delta x^2 + \Delta y^2}, \quad \Delta x = x_{\text{target}} - x, \quad \Delta y = y_{\text{target}} - y$$
+3. While `distance > 0.5`:
+   - Set `cmd.linear.x = 2 * distance`.
+   - Compute target heading `goal_theta = math.atan2(dist_y, dist_x)` and steering error `diff = goal_theta - self.pose_.theta`, wrapped into $[-\pi, \pi]$ (`± 2 * math.pi`) to avoid wrap-around jumps.
+   - Set `cmd.angular.z = 6 * diff`.
+4. Once `distance <= 0.5`, stop the turtle (`cmd.linear.x = 0.0`, `cmd.angular.z = 0.0`).
+
+##### **CREATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_controller.py`
+
+```python
+#!/usr/bin/env python3
+import math
+import rclpy
+from rclpy.node import Node
+from turtlesim.msg import Pose
+from geometry_msgs.msg import Twist
+
+
+class TurtleControllerNode(Node):
+    def __init__(self):
+        super().__init__("turtle_controller")
+        self.target_x_ = 8.0
+        self.target_y_ = 4.0
+        self.pose_: Pose = None
+        self.cmd_vel_publisher_ = self.create_publisher(
+            Twist, "/turtle1/cmd_vel", 10)
+        self.pose_subscriber_ = self.create_subscription(
+            Pose, "/turtle1/pose", self.callback_pose, 10)
+        self.control_loop_timer_ = self.create_timer(
+            0.01, self.control_loop)
+
+    def callback_pose(self, pose: Pose):
+        self.pose_ = pose
+
+    def control_loop(self):
+        if self.pose_ == None:
+            return
+
+        dist_x = self.target_x_ - self.pose_.x
+        dist_y = self.target_y_ - self.pose_.y
+        distance = math.sqrt(dist_x * dist_x + dist_y * dist_y)
+
+        cmd = Twist()
+
+        if distance > 0.5:
+            # position
+            cmd.linear.x = 2 * distance
+
+            # orientation
+            goal_theta = math.atan2(dist_y, dist_x)
+            diff = goal_theta - self.pose_.theta
+            if diff > math.pi:
+                diff -= 2 * math.pi
+            elif diff < -math.pi:
+                diff += 2 * math.pi
+            cmd.angular.z = 6 * diff
+        else:
+            # target reached
+            cmd.linear.x = 0.0
+            cmd.angular.z = 0.0
+
+        self.cmd_vel_publisher_.publish(cmd)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = TurtleControllerNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+> Always assign floats (`0.0`, not `0`) to `Twist` fields—`geometry_msgs/msg/Twist` defines `float64` fields, so passing an integer raises a `TypeError` when the turtle stops at the goal.
+
+Register `controller` in `setup.py`:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "controller = turtlesim_catch_them_all.turtle_controller:main"
+        ],
+    },
+```
+
+Build with `--symlink-install`, source, and test across two terminals:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+cd ~/ros2_ws
+colcon build --packages-select turtlesim_catch_them_all --symlink-install
+source install/setup.bash
+ros2 run turtlesim_catch_them_all controller
+```
+
+`turtle1` steers toward `(8.0, 4.0)` and stops within `0.5` units. Stop **Terminal 2** (`Ctrl + C`), test updating `self.target_x_ = 2.0` and `self.target_y_ = 8.0` (no rebuild needed thanks to `--symlink-install`), and re-run `controller` to watch `turtle1` drive across to `(2.0, 8.0)`. Stop both terminals with `Ctrl + C`.
+
+---
+
+### Step 2: Spawn Turtles Periodically (`turtle_spawner.py`)
+
+Steps 1 and 2 are independent—`turtle_spawner` manages spawning (and later removing) target turtles using `turtlesim`'s built-in services.
+
+#### 1. Inspect & Test `/spawn` via CLI
+
+Start `turtlesim_node` in **Terminal 1** and inspect `/spawn` in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 service list
+ros2 service type /spawn
+ros2 interface show turtlesim/srv/Spawn
+```
+
+**Expected output (`ros2 interface show turtlesim/srv/Spawn`):**
+
+```text
+float32 x
+float32 y
+float32 theta
+string name # Optional.  A unique name will be created and returned if this is empty
+---
+string name
+```
+
+Test spawning a turtle manually from the CLI (`theta: 3.14` ≈ $\pi$ radians, facing left):
+
+```bash
+ros2 service call /spawn turtlesim/srv/Spawn "{x: 3.4, y: 4.5, theta: 3.14, name: 'abc'}"
+```
+
+**Expected output:**
+
+```text
+response:
+turtlesim.srv.Spawn_Response(name='abc')
+```
+
+Stop **Terminal 1** (`Ctrl + C`).
+
+#### 2. Call `/spawn` Once from `turtle_spawner.py` (Incremental Step 1)
+
+Create `turtle_spawner.py` and make it executable:
+
+```bash
+cd ~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all
+touch turtle_spawner.py
+chmod +x turtle_spawner.py
+```
+
+Write `call_spawn_service(turtle_name, x, y, theta)` using `create_client(Spawn, "/spawn")`, `call_async`, and `functools.partial`. Note that `/spawn` returns an empty string (`""`) if the requested turtle name already exists. Test it with a single call from `main()` first:
+
+##### **CREATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_spawner.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from functools import partial
+from turtlesim.srv import Spawn
+
+
+class TurtleSpawnerNode(Node):
+    def __init__(self):
+        super().__init__("turtle_spawner")
+        self.spawn_client_ = self.create_client(Spawn, "/spawn")
+
+    def call_spawn_service(self, turtle_name, x, y, theta):
+        while not self.spawn_client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for spawn service...")
+
+        request = Spawn.Request()
+        request.x = x
+        request.y = y
+        request.theta = theta
+        request.name = turtle_name
+
+        future = self.spawn_client_.call_async(request)
+        future.add_done_callback(
+            partial(self.callback_call_spawn_service, request=request))
+
+    def callback_call_spawn_service(self, future, request: Spawn.Request):
+        response: Spawn.Response = future.result()
+        if response.name != "":
+            self.get_logger().info("New alive turtle: " + response.name)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = TurtleSpawnerNode()
+    node.call_spawn_service("test", 3.0, 3.0, 0.0)
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Add `spawner` to `setup.py` (matches final `code_end/turtlesim_catch_them_all/setup.py`):
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/setup.py`
+
+```python
+    entry_points={
+        'console_scripts': [
+            "controller = turtlesim_catch_them_all.turtle_controller:main",
+            "spawner = turtlesim_catch_them_all.turtle_spawner:main"
+        ],
+    },
+```
+
+Build with `--symlink-install` (required whenever a new file/entry point is added), source, and test:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+cd ~/ros2_ws
+colcon build --packages-select turtlesim_catch_them_all --symlink-install
+source install/setup.bash
+ros2 run turtlesim_catch_them_all spawner
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000000.123456789] [turtle_spawner]: New alive turtle: test
+```
+
+Stop both terminals with `Ctrl + C`.
+
+#### 3. Spawn Random Turtles on a Timer (Incremental Step 2)
+
+Remove the one-shot call in `main()`, add `turtle_name_prefix_ = "turtle"` and `turtle_counter_ = 0`, and attach a `2.0s` timer calling `spawn_new_turtle` with random coordinates (`x`, `y` in `[0.0, 11.0]` and `theta` in `[0.0, 2 * math.pi]`):
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_spawner.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from functools import partial
+import random
+import math
+from turtlesim.srv import Spawn
+
+
+class TurtleSpawnerNode(Node):
+    def __init__(self):
+        super().__init__("turtle_spawner")
+        self.turtle_name_prefix_ = "turtle"
+        self.turtle_counter_ = 0
+        self.spawn_client_ = self.create_client(Spawn, "/spawn")
+        self.spawn_turtle_timer_ = self.create_timer(2.0, self.spawn_new_turtle)
+
+    def spawn_new_turtle(self):
+        self.turtle_counter_ += 1
+        name = self.turtle_name_prefix_ + str(self.turtle_counter_)
+        x = random.uniform(0.0, 11.0)
+        y = random.uniform(0.0, 11.0)
+        theta = random.uniform(0.0, 2 * math.pi)
+        self.call_spawn_service(name, x, y, theta)
+
+    # ... call_spawn_service and callback_call_spawn_service unchanged ...
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = TurtleSpawnerNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Re-run `turtlesim_node` and `spawner`:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim_catch_them_all spawner
+```
+
+**Expected output (Terminal 2):**
+
+```text
+[INFO] [1700000004.123456789] [turtle_spawner]: New alive turtle: turtle2
+[INFO] [1700000006.123456789] [turtle_spawner]: New alive turtle: turtle3
+```
+
+Because `turtle1` already exists in `turtlesim`, the first `/spawn` attempt (`turtle1`) returns `""` and is skipped cleanly, after which `turtle2`, `turtle3`, ... spawn across the window every 2 seconds. Stop both terminals with `Ctrl + C`.
+
+---
+
+### Step 3: Publish `/alive_turtles` & Chase the First Turtle
+
+Now connect the two nodes: `turtle_spawner` publishes the active turtles on `/alive_turtles` using custom messages, and `turtle_controller` subscribes and steers `turtle1` toward `msg.turtles[0]`.
+
+#### 1. Create `Turtle.msg` & `TurtleArray.msg` in `my_robot_interfaces`
+
+Create both message files in `~/ros2_ws/src/my_robot_interfaces/msg/`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_interfaces/msg
+touch Turtle.msg TurtleArray.msg
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_interfaces/msg/Turtle.msg`
+
+```text
+string name
+float64 x
+float64 y
+float64 theta
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_interfaces/msg/TurtleArray.msg`
+
+```text
+Turtle[] turtles
+```
+
+Register both messages in `my_robot_interfaces/CMakeLists.txt`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_interfaces/CMakeLists.txt`
+
+```cmake
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/HardwareStatus.msg"
+  "msg/LedStateArray.msg"
+  "msg/Turtle.msg"
+  "msg/TurtleArray.msg"
+  "srv/ComputeRectangleArea.srv"
+  "srv/SetLed.srv"
+  "srv/CatchTurtle.srv"
+)
+```
+
+> You can add `"srv/CatchTurtle.srv"` in Step 4 when you create that file—or create all three interfaces before building. For Step 3 alone, add `"msg/Turtle.msg"` and `"msg/TurtleArray.msg"` first.
+
+Build `my_robot_interfaces`, source the workspace, and verify both messages:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_interfaces
+source install/setup.bash
+ros2 interface show my_robot_interfaces/msg/Turtle
+ros2 interface show my_robot_interfaces/msg/TurtleArray
+```
+
+**Expected output (`ros2 interface show my_robot_interfaces/msg/TurtleArray`):**
+
+```text
+Turtle[] turtles
+	string name
+	float64 x
+	float64 y
+	float64 theta
+```
+
+> Restart VS Code from a sourced terminal (`source ~/ros2_ws/install/setup.bash && cd ~/ros2_ws/src && code .`) so Python/C++ IntelliSense picks up the new `my_robot_interfaces` messages.
+
+#### 2. Publish `/alive_turtles` from `turtle_spawner.py` & Verify via CLI
+
+Update `turtle_spawner.py` to store spawned turtles in `self.alive_turtles_` and publish a `TurtleArray` message on `alive_turtles` whenever a new turtle spawns:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_spawner.py`
+
+```python
+# Add imports:
+from my_robot_interfaces.msg import Turtle
+from my_robot_interfaces.msg import TurtleArray
+```
+
+```python
+    # In __init__:
+        self.alive_turtles_ = []
+        self.alive_turtles_publisher_ = self.create_publisher(
+            TurtleArray, "alive_turtles", 10)
+```
+
+```python
+    def publish_alive_turtles(self):
+        msg = TurtleArray()
+        msg.turtles = self.alive_turtles_
+        self.alive_turtles_publisher_.publish(msg)
+
+    def callback_call_spawn_service(self, future, request: Spawn.Request):
+        response: Spawn.Response = future.result()
+        if response.name != "":
+            self.get_logger().info("New alive turtle: " + response.name)
+            new_turtle = Turtle()
+            new_turtle.name = response.name
+            new_turtle.x = request.x
+            new_turtle.y = request.y
+            new_turtle.theta = request.theta
+            self.alive_turtles_.append(new_turtle)
+            self.publish_alive_turtles()
+```
+
+Verify the topic output before editing the controller:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim_catch_them_all spawner
+
+# Terminal 3
+ros2 topic echo /alive_turtles
+```
+
+**Expected output (Terminal 3):**
+
+```text
+turtles:
+- name: turtle2
+  x: 4.12
+  y: 7.85
+  theta: 1.94
+- name: turtle3
+  x: 9.01
+  y: 2.33
+  theta: 5.10
+---
+```
+
+Stop all terminals with `Ctrl + C`.
+
+#### 3. Subscribe to `/alive_turtles` in `turtle_controller.py`
+
+Replace the hardcoded `target_x_` / `target_y_` with `self.turtle_to_catch_: Turtle = None`, subscribe to `alive_turtles`, select `msg.turtles[0]` when non-empty, and guard `control_loop` with `if self.pose_ == None or self.turtle_to_catch_ == None: return`:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_controller.py`
+
+```python
+# Add imports:
+from my_robot_interfaces.msg import Turtle
+from my_robot_interfaces.msg import TurtleArray
+```
+
+```python
+    # In __init__ (remove target_x_ and target_y_):
+        self.turtle_to_catch_: Turtle = None
+        self.pose_: Pose = None
+        self.cmd_vel_publisher_ = self.create_publisher(
+            Twist, "/turtle1/cmd_vel", 10)
+        self.pose_subscriber_ = self.create_subscription(
+            Pose, "/turtle1/pose", self.callback_pose, 10)
+        self.alive_turtles_subscriber_ = self.create_subscription(
+            TurtleArray, "alive_turtles", self.callback_alive_turtles, 10)
+        self.control_loop_timer_ = self.create_timer(
+            0.01, self.control_loop)
+
+    def callback_alive_turtles(self, msg: TurtleArray):
+        if len(msg.turtles) > 0:
+            self.turtle_to_catch_ = msg.turtles[0]
+
+    def control_loop(self):
+        if self.pose_ == None or self.turtle_to_catch_ == None:
+            return
+
+        dist_x = self.turtle_to_catch_.x - self.pose_.x
+        dist_y = self.turtle_to_catch_.y - self.pose_.y
+        # ... rest of control_loop unchanged ...
+```
+
+Test across three terminals (`turtlesim_node`, `controller`, and `spawner`):
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim_catch_them_all controller
+
+# Terminal 3
+ros2 run turtlesim_catch_them_all spawner
+```
+
+`controller` stays idle until `spawner` spawns `turtle2`, then drives `turtle1` directly to `turtle2` and stops there. Stop all terminals with `Ctrl + C`.
+
+---
+
+### Step 4: Kill Caught Turtles via `/catch_turtle` Service
+
+To keep `alive_turtles_` synchronized in one place, `turtle_controller` does not call `/kill` directly. Instead, `turtle_spawner` exposes a `/catch_turtle` service, calls `turtlesim`'s `/kill` service, removes the caught turtle from `alive_turtles_`, and republishes `/alive_turtles`.
+
+#### 1. Inspect `/kill` & Create `CatchTurtle.srv`
+
+Inspect and test `turtlesim`'s `/kill` service from the CLI:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 service type /kill
+ros2 interface show turtlesim/srv/Kill
+ros2 service call /spawn turtlesim/srv/Spawn "{x: 3.0, y: 3.0, theta: 0.0, name: 'turtle2'}"
+ros2 service call /kill turtlesim/srv/Kill "{name: 'turtle2'}"
+```
+
+**Expected output (`ros2 interface show turtlesim/srv/Kill`):**
+
+```text
+string name
+---
+```
+
+Stop **Terminal 1** (`Ctrl + C`). Now create `CatchTurtle.srv` in `~/ros2_ws/src/my_robot_interfaces/srv/`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_interfaces/srv
+touch CatchTurtle.srv
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_interfaces/srv/CatchTurtle.srv`
+
+```text
+string name
+---
+bool success
+```
+
+Ensure `"srv/CatchTurtle.srv"` is listed in `my_robot_interfaces/CMakeLists.txt`, build `my_robot_interfaces`, source, and verify:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_interfaces
+source install/setup.bash
+ros2 interface show my_robot_interfaces/srv/CatchTurtle
+```
+
+**Expected output:**
+
+```text
+string name
+---
+bool success
+```
+
+#### 2. Add `/catch_turtle` Server & `/kill` Client in `turtle_spawner.py`
+
+In `turtle_spawner.py`, add `kill_client_` (`/kill`), `catch_turtle_service_` (`catch_turtle`), `call_kill_service`, and `callback_call_kill_service` (which deletes the matching turtle from `self.alive_turtles_` and calls `self.publish_alive_turtles()`):
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_spawner.py`
+
+```python
+# Add imports:
+from turtlesim.srv import Kill
+from my_robot_interfaces.srv import CatchTurtle
+```
+
+```python
+    # In __init__:
+        self.kill_client_ = self.create_client(Kill, "/kill")
+        self.catch_turtle_service_ = self.create_service(
+            CatchTurtle, "catch_turtle", self.callback_catch_turtle)
+```
+
+```python
+    def callback_catch_turtle(self, request: CatchTurtle.Request, response: CatchTurtle.Response):
+        self.call_kill_service(request.name)
+        response.success = True
+        return response
+
+    def call_kill_service(self, turtle_name):
+        while not self.kill_client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for kill service...")
+
+        request = Kill.Request()
+        request.name = turtle_name
+
+        future = self.kill_client_.call_async(request)
+        future.add_done_callback(
+            partial(self.callback_call_kill_service, turtle_name=turtle_name))
+
+    def callback_call_kill_service(self, future, turtle_name):
+        for (i, turtle) in enumerate(self.alive_turtles_):
+            if turtle.name == turtle_name:
+                del self.alive_turtles_[i]
+                self.publish_alive_turtles()
+                break
+```
+
+#### 3. Call `/catch_turtle` from `turtle_controller.py`
+
+In `turtle_controller.py`, add `catch_turtle_client_` and call `self.call_catch_turtle_service(self.turtle_to_catch_.name)` inside the `else:` branch when `distance <= 0.5`, then clear `self.turtle_to_catch_ = None` so `turtle1` stops sending velocity commands until the updated `/alive_turtles` list arrives:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_controller.py`
+
+```python
+# Add imports:
+from functools import partial
+from my_robot_interfaces.srv import CatchTurtle
+```
+
+```python
+    # In __init__:
+        self.catch_turtle_client_ = self.create_client(CatchTurtle, "catch_turtle")
+```
+
+```python
+        # Inside control_loop() else branch:
+        else:
+            # target reached
+            cmd.linear.x = 0.0
+            cmd.angular.z = 0.0
+            self.call_catch_turtle_service(self.turtle_to_catch_.name)
+            self.turtle_to_catch_ = None
+```
+
+```python
+    def call_catch_turtle_service(self, turtle_name):
+        while not self.catch_turtle_client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for catch turtle service...")
+
+        request = CatchTurtle.Request()
+        request.name = turtle_name
+
+        future = self.catch_turtle_client_.call_async(request)
+        future.add_done_callback(
+            partial(self.callback_call_catch_turtle_service, turtle_name=turtle_name))
+
+    def callback_call_catch_turtle_service(self, future, turtle_name):
+        response: CatchTurtle.Response = future.result()
+        if not response.success:
+            self.get_logger().error("Turtle " + turtle_name + " could not be removed")
+```
+
+Run all three nodes and verify `turtle1` catches and removes each turtle continuously:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim_catch_them_all controller
+
+# Terminal 3
+ros2 run turtlesim_catch_them_all spawner
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+### Step 5: Prioritize the Closest Turtle
+
+If you temporarily lower the spawn timer period in `turtle_spawner.py` to `0.5` seconds and re-run, `turtle1` always chases the oldest turtle (`msg.turtles[0]`), often crossing right past nearby turtles.
+
+Update `callback_alive_turtles` in `turtle_controller.py` with a `catch_closest_turtle_first_` flag (`True` by default) that scans `msg.turtles` for the minimum Euclidean distance from `self.pose_`—and because `callback_alive_turtles` runs every time `/alive_turtles` updates, `turtle1` dynamically retargets if a closer turtle spawns mid-chase:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_controller.py`
+
+```python
+    # In __init__:
+        self.catch_closest_turtle_first_ = True
+```
+
+```python
+    def callback_alive_turtles(self, msg: TurtleArray):
+        if len(msg.turtles) > 0:
+            if self.catch_closest_turtle_first_:
+                closest_turtle = None
+                closest_turtle_distance = None
+
+                for turtle in msg.turtles:
+                    dist_x = turtle.x - self.pose_.x
+                    dist_y = turtle.y - self.pose_.y
+                    distance = math.sqrt(dist_x * dist_x + dist_y * dist_y)
+                    if closest_turtle == None or distance < closest_turtle_distance:
+                        closest_turtle = turtle
+                        closest_turtle_distance = distance
+                self.turtle_to_catch_ = closest_turtle
+            else:
+                self.turtle_to_catch_ = msg.turtles[0]
+```
+
+Test with a `0.8` second spawn timer in `turtle_spawner.py`:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim_catch_them_all controller
+
+# Terminal 3
+ros2 run turtlesim_catch_them_all spawner
+```
+
+`turtle1` now clears nearby turtles smoothly instead of crisscrossing the arena. Stop all terminals with `Ctrl + C`.
+
+---
+
+### Step 6: Parameters, Launch File & YAML Config (Final Code)
+
+Replace hardcoded settings with ROS 2 parameters and wire all three nodes together in `my_robot_bringup`.
+
+#### 1. Declare Parameters in `turtle_controller.py` & `turtle_spawner.py` (Final Code)
+
+Expose `catch_closest_turtle_first` (default `True`) in `turtle_controller.py`:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_controller.py`
+
+```python
+#!/usr/bin/env python3
+import math
+import rclpy
+from functools import partial
+from rclpy.node import Node
+from turtlesim.msg import Pose
+from geometry_msgs.msg import Twist
+from my_robot_interfaces.msg import Turtle
+from my_robot_interfaces.msg import TurtleArray
+from my_robot_interfaces.srv import CatchTurtle
+
+
+class TurtleControllerNode(Node):
+    def __init__(self):
+        super().__init__("turtle_controller")
+        self.declare_parameter("catch_closest_turtle_first", True)
+
+        self.catch_closest_turtle_first_ = self.get_parameter(
+            "catch_closest_turtle_first").value
+        self.turtle_to_catch_: Turtle = None
+        self.pose_: Pose = None
+        self.cmd_vel_publisher_ = self.create_publisher(
+            Twist, "/turtle1/cmd_vel", 10)
+        self.pose_subscriber_ = self.create_subscription(
+            Pose, "/turtle1/pose", self.callback_pose, 10)
+        self.alive_turtles_subscriber_ = self.create_subscription(
+            TurtleArray, "alive_turtles", self.callback_alive_turtles, 10)
+        self.catch_turtle_client_ = self.create_client(CatchTurtle, "catch_turtle")
+        self.control_loop_timer_ = self.create_timer(
+            0.01, self.control_loop)
+
+    def callback_pose(self, pose: Pose):
+        self.pose_ = pose
+
+    def callback_alive_turtles(self, msg: TurtleArray):
+        if len(msg.turtles) > 0:
+            if self.catch_closest_turtle_first_:
+                closest_turtle = None
+                closest_turtle_distance = None
+
+                for turtle in msg.turtles:
+                    dist_x = turtle.x - self.pose_.x
+                    dist_y = turtle.y - self.pose_.y
+                    distance = math.sqrt(dist_x * dist_x + dist_y * dist_y)
+                    if closest_turtle == None or distance < closest_turtle_distance:
+                        closest_turtle = turtle
+                        closest_turtle_distance = distance
+                self.turtle_to_catch_ = closest_turtle
+            else:
+                self.turtle_to_catch_ = msg.turtles[0]
+
+    def control_loop(self):
+        if self.pose_ == None or self.turtle_to_catch_ == None:
+            return
+
+        dist_x = self.turtle_to_catch_.x - self.pose_.x
+        dist_y = self.turtle_to_catch_.y - self.pose_.y
+        distance = math.sqrt(dist_x * dist_x + dist_y * dist_y)
+
+        cmd = Twist()
+
+        if distance > 0.5:
+            # position
+            cmd.linear.x = 2*distance
+
+            # orientation
+            goal_theta = math.atan2(dist_y, dist_x)
+            diff = goal_theta - self.pose_.theta
+            if diff > math.pi:
+                diff -= 2*math.pi
+            elif diff < -math.pi:
+                diff += 2*math.pi
+            cmd.angular.z = 6*diff
+        else:
+            # target reached
+            cmd.linear.x = 0.0
+            cmd.angular.z = 0.0
+            self.call_catch_turtle_service(self.turtle_to_catch_.name)
+            self.turtle_to_catch_ = None
+
+        self.cmd_vel_publisher_.publish(cmd)
+
+    def call_catch_turtle_service(self, turtle_name):
+        while not self.catch_turtle_client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for catch turtle service...")
+
+        request = CatchTurtle.Request()
+        request.name = turtle_name
+
+        future = self.catch_turtle_client_.call_async(request)
+        future.add_done_callback(
+            partial(self.callback_call_catch_turtle_service, turtle_name=turtle_name))
+
+    def callback_call_catch_turtle_service(self, future, turtle_name):
+        response: CatchTurtle.Response = future.result()
+        if not response.success:
+            self.get_logger().error("Turtle " + turtle_name + " could not be removed")
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = TurtleControllerNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Expose `turtle_name_prefix` (default `"turtle"`) and `spawn_frequency` (default `1.0` Hz, converted to timer period via `1.0 / self.spawn_frequency_`) in `turtle_spawner.py`:
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_catch_them_all/turtlesim_catch_them_all/turtle_spawner.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from functools import partial
+import random
+import math
+from turtlesim.srv import Spawn
+from turtlesim.srv import Kill
+from my_robot_interfaces.msg import Turtle
+from my_robot_interfaces.msg import TurtleArray
+from my_robot_interfaces.srv import CatchTurtle
+
+
+class TurtleSpawnerNode(Node):
+    def __init__(self):
+        super().__init__("turtle_spawner")
+        self.declare_parameter("turtle_name_prefix", "turtle")
+        self.declare_parameter("spawn_frequency", 1.0)
+
+        self.turtle_name_prefix_ = self.get_parameter("turtle_name_prefix").value
+        self.spawn_frequency_ = self.get_parameter("spawn_frequency").value
+        self.turtle_counter_ = 0
+        self.alive_turtles_ = []
+        self.alive_turtles_publisher_ = self.create_publisher(
+            TurtleArray, "alive_turtles", 10)
+        self.spawn_client_ = self.create_client(Spawn, "/spawn")
+        self.kill_client_ = self.create_client(Kill, "/kill")
+        self.catch_turtle_service_ = self.create_service(
+            CatchTurtle, "catch_turtle", self.callback_catch_turtle)
+        self.spawn_turtle_timer_ = self.create_timer(
+            1.0/self.spawn_frequency_, self.spawn_new_turtle)
+
+    def callback_catch_turtle(self, request: CatchTurtle.Request, response: CatchTurtle.Response):
+        self.call_kill_service(request.name)
+        response.success = True
+        return response
+
+    def publish_alive_turtles(self):
+        msg = TurtleArray()
+        msg.turtles = self.alive_turtles_
+        self.alive_turtles_publisher_.publish(msg)
+
+    def spawn_new_turtle(self):
+        self.turtle_counter_ += 1
+        name = self.turtle_name_prefix_ + str(self.turtle_counter_)
+        x = random.uniform(0.0, 11.0)
+        y = random.uniform(0.0, 11.0)
+        theta = random.uniform(0.0, 2*math.pi)
+        self.call_spawn_service(name, x, y, theta)
+
+    def call_spawn_service(self, turtle_name, x, y, theta):
+        while not self.spawn_client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for spawn service...")
+
+        request = Spawn.Request()
+        request.x = x
+        request.y = y
+        request.theta = theta
+        request.name = turtle_name
+
+        future = self.spawn_client_.call_async(request)
+        future.add_done_callback(
+            partial(self.callback_call_spawn_service, request=request))
+
+    def callback_call_spawn_service(self, future, request: Spawn.Request):
+        response: Spawn.Response = future.result()
+        if response.name != "":
+            self.get_logger().info("New alive turtle: " + response.name)
+            new_turtle = Turtle()
+            new_turtle.name = response.name
+            new_turtle.x = request.x
+            new_turtle.y = request.y
+            new_turtle.theta = request.theta
+            self.alive_turtles_.append(new_turtle)
+            self.publish_alive_turtles()
+
+    def call_kill_service(self, turtle_name):
+        while not self.kill_client_.wait_for_service(1.0):
+            self.get_logger().warn("Waiting for kill service...")
+
+        request = Kill.Request()
+        request.name = turtle_name
+
+        future = self.kill_client_.call_async(request)
+        future.add_done_callback(
+            partial(self.callback_call_kill_service, turtle_name=turtle_name))
+
+    def callback_call_kill_service(self, future, turtle_name):
+        for (i, turtle) in enumerate(self.alive_turtles_):
+            if turtle.name == turtle_name:
+                del self.alive_turtles_[i]
+                self.publish_alive_turtles()
+                break
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = TurtleSpawnerNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+#### 2. Create Launch File & YAML Config in `my_robot_bringup`
+
+Create `catch_them_all_config.yaml` and `turtlesim_catch_them_all.launch.xml` inside `my_robot_bringup` (whose `CMakeLists.txt` already installs both `launch` and `config`):
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup
+touch config/catch_them_all_config.yaml
+touch launch/turtlesim_catch_them_all.launch.xml
+```
+
+Verify the exact node names with `ros2 node list` (`/turtle_controller` and `/turtle_spawner`) and configure `catch_them_all_config.yaml`:
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/config/catch_them_all_config.yaml`
+
+```yaml
+/turtle_controller:
+  ros__parameters:
+    catch_closest_turtle_first: True
+
+/turtle_spawner:
+  ros__parameters:
+    turtle_name_prefix: "my_turtle"
+    spawn_frequency: 1.5
+```
+
+Create `turtlesim_catch_them_all.launch.xml` to launch `turtlesim_node`, `controller`, and `spawner` while loading `catch_them_all_config.yaml`:
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/launch/turtlesim_catch_them_all.launch.xml`
+
+```xml
+<!-- Commented lines are if you want to start the C++ executable instead of the Python one -->
+<launch>
+    <node pkg="turtlesim" exec="turtlesim_node" />
+    <node pkg="turtlesim_catch_them_all" exec="controller">
+    <!-- <node pkg="turtlesim_project_cpp" exec="controller"> -->
+        <param from="$(find-pkg-share my_robot_bringup)/config/catch_them_all_config.yaml" />
+    </node>
+    <node pkg="turtlesim_catch_them_all" exec="spawner">
+    <!-- <node pkg="turtlesim_project_cpp" exec="spawner"> -->
+        <param from="$(find-pkg-share my_robot_bringup)/config/catch_them_all_config.yaml" />
+    </node>
+</launch>
+```
+
+Declare `turtlesim` and `turtlesim_catch_them_all` as execution dependencies in `my_robot_bringup/package.xml`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/package.xml`
+
+```xml
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>my_robot_bringup</name>
+  <version>0.0.0</version>
+  <description>TODO: Package description</description>
+  <maintainer email="ed@todo.todo">ed</maintainer>
+  <license>TODO: License declaration</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>my_py_pkg</exec_depend>
+  <exec_depend>my_cpp_pkg</exec_depend>
+  <exec_depend>turtlesim</exec_depend>
+  <exec_depend>turtlesim_catch_them_all</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+```
+
+#### 3. Build, Launch & Tune Parameters
+
+Build the updated packages, source, and launch the entire application from one command:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_interfaces turtlesim_catch_them_all my_robot_bringup --symlink-install
+source install/setup.bash
+ros2 launch my_robot_bringup turtlesim_catch_them_all.launch.xml
+
+# Terminal 2
+ros2 node list
+rqt_graph
+```
+
+**Expected output (Terminal 1 & Terminal 2):**
+
+```text
+[INFO] [turtlesim_node-1]: process started with pid [12345]
+[INFO] [controller-2]: process started with pid [12346]
+[INFO] [spawner-3]: process started with pid [12347]
+[spawner-3] [INFO] [1700000001.123456789] [turtle_spawner]: New alive turtle: my_turtle1
+```
+
+```text
+/turtle_controller
+/turtle_spawner
+/turtlesim
+```
+
+To test a completely different setup—for example, `turtle_name_prefix: "test"` and `spawn_frequency: 5.0` (5 turtles/sec)—edit `catch_them_all_config.yaml`, rebuild `my_robot_bringup`, source, and relaunch without touching Python source files:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup turtlesim_catch_them_all.launch.xml
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+### C++ Equivalent Package (`turtlesim_project_cpp`)
+
+The equivalent C++ implementation uses a dedicated `ament_cmake` package (`turtlesim_project_cpp`) whose `controller` and `spawner` executables expose the exact same topics, services, and parameters—allowing seamless Python/C++ mixing or switching via `turtlesim_catch_them_all.launch.xml`.
+
+#### 1. Create the C++ Package
+
+```bash
+cd ~/ros2_ws/src
+ros2 pkg create turtlesim_project_cpp --build-type ament_cmake --dependencies rclcpp turtlesim geometry_msgs my_robot_interfaces
+```
+
+##### **CREATED** `~/ros2_ws/src/turtlesim_project_cpp/package.xml`
+
+```xml
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>turtlesim_project_cpp</name>
+  <version>0.0.0</version>
+  <description>TODO: Package description</description>
+  <maintainer email="ed@todo.todo">ed</maintainer>
+  <license>TODO: License declaration</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>turtlesim</depend>
+  <depend>geometry_msgs</depend>
+  <depend>my_robot_interfaces</depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+```
+
+#### 2. `turtle_controller.cpp` & `turtle_spawner.cpp` (Final Code)
+
+##### **CREATED** `~/ros2_ws/src/turtlesim_project_cpp/src/turtle_controller.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include <cmath>
+#include "turtlesim/msg/pose.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "my_robot_interfaces/msg/turtle.hpp"
+#include "my_robot_interfaces/msg/turtle_array.hpp"
+#include "my_robot_interfaces/srv/catch_turtle.hpp"
+
+using namespace std::chrono_literals;
+using namespace std::placeholders;
+
+class TurtleControllerNode : public rclcpp::Node
+{
+public:
+    TurtleControllerNode() : Node("turtle_controller"), name_("turtle1"), turtlesim_up_(false)
+    {
+        this->declare_parameter("catch_closest_turtle_first", true);
+        catch_closest_turtle_first_ = this->get_parameter("catch_closest_turtle_first").as_bool();
+
+        cmd_vel_publisher_ = this->create_publisher<geometry_msgs::msg::Twist>(
+            name_ + "/cmd_vel", 10);
+        pose_subscriber_ = this->create_subscription<turtlesim::msg::Pose>(
+            name_ + "/pose", 10, std::bind(&TurtleControllerNode::callbackPose, this, _1));
+        alive_turtles_subscriber_ = this->create_subscription<my_robot_interfaces::msg::TurtleArray>(
+            "alive_turtles", 10, std::bind(&TurtleControllerNode::callbackAliveTurtles, this, _1));
+        catch_turtle_client_ = this->create_client<my_robot_interfaces::srv::CatchTurtle>("catch_turtle");
+
+        control_loop_timer_ = this->create_wall_timer(
+            0.01s, std::bind(&TurtleControllerNode::controlLoop, this));
+    }
+
+private:
+    void callbackPose(const turtlesim::msg::Pose::SharedPtr pose)
+    {
+        pose_ = *pose.get();
+        turtlesim_up_ = true;
+    }
+
+    double getDistanceFromCurrentPose(my_robot_interfaces::msg::Turtle turtle)
+    {
+        double dist_x = turtle.x - pose_.x;
+        double dist_y = turtle.y - pose_.y;
+        return std::sqrt(dist_x * dist_x + dist_y * dist_y);
+    }
+
+
+    void callbackAliveTurtles(const my_robot_interfaces::msg::TurtleArray::SharedPtr msg)
+    {
+        if (!msg->turtles.empty())
+        {
+            if (catch_closest_turtle_first_)
+            {
+                my_robot_interfaces::msg::Turtle closest_turtle = msg->turtles.at(0);
+                double closest_turtle_distance = getDistanceFromCurrentPose(closest_turtle);
+
+                for (int i = 1; i < (int)msg->turtles.size(); i++)
+                {
+                    double distance = getDistanceFromCurrentPose(msg->turtles.at(i));
+                    if (distance < closest_turtle_distance)
+                    {
+                        closest_turtle = msg->turtles.at(i);
+                        closest_turtle_distance = distance;
+                    }
+                }
+
+                turtle_to_catch_ = closest_turtle;
+            }
+            else
+            {
+                turtle_to_catch_ = msg->turtles.at(0);
+            }
+        }
+    }
+
+    void publishCmdVel(double x, double theta)
+    {
+        auto msg = geometry_msgs::msg::Twist();
+        msg.linear.x = x;
+        msg.angular.z = theta;
+        cmd_vel_publisher_->publish(msg);
+    }
+
+    void controlLoop()
+    {
+        if (!turtlesim_up_ || turtle_to_catch_.name == "")
+        {
+            return;
+        }
+
+        double dist_x = turtle_to_catch_.x - pose_.x;
+        double dist_y = turtle_to_catch_.y - pose_.y;
+        double distance = std::sqrt(dist_x * dist_x + dist_y * dist_y);
+
+        auto msg = geometry_msgs::msg::Twist();
+
+        if (distance > 0.5)
+        {
+            // position
+            msg.linear.x = 2 * distance;
+
+            // orientation
+            double steering_angle = std::atan2(dist_y, dist_x);
+            double angle_diff = steering_angle - pose_.theta;
+            if (angle_diff > M_PI)
+            {
+                angle_diff -= 2 * M_PI;
+            }
+            else if (angle_diff < -M_PI)
+            {
+                angle_diff += 2 * M_PI;
+            }
+            msg.angular.z = 6 * angle_diff;
+        }
+        else
+        {
+            // target reached!
+            msg.linear.x = 0.0;
+            msg.angular.z = 0.0;
+            callCatchTurtleService(turtle_to_catch_.name);
+            turtle_to_catch_.name = "";
+        }
+
+        cmd_vel_publisher_->publish(msg);
+    }
+
+    void callCatchTurtleService(std::string turtle_name)
+    {
+        while (!catch_turtle_client_->wait_for_service(1s))
+        {
+            RCLCPP_WARN(this->get_logger(), "Waiting for Service Server to be up...");
+        }
+
+        auto request = std::make_shared<my_robot_interfaces::srv::CatchTurtle::Request>();
+        request->name = turtle_name;
+
+        catch_turtle_client_->async_send_request(
+            request, std::bind(&TurtleControllerNode::callbackCallCatchTurtleService, this, _1));
+    }
+
+    void callbackCallCatchTurtleService(rclcpp::Client<my_robot_interfaces::srv::CatchTurtle>::SharedFuture future)
+    {
+        auto response = future.get();
+        if (!response->success)
+        {
+            RCLCPP_ERROR(this->get_logger(), "Failed to remove turtle");
+        }
+    }
+
+    std::string name_;
+    turtlesim::msg::Pose pose_;
+    bool turtlesim_up_;
+    bool catch_closest_turtle_first_;
+    my_robot_interfaces::msg::Turtle turtle_to_catch_;
+
+    rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_publisher_;
+    rclcpp::Subscription<turtlesim::msg::Pose>::SharedPtr pose_subscriber_;
+    rclcpp::Subscription<my_robot_interfaces::msg::TurtleArray>::SharedPtr alive_turtles_subscriber_;
+    rclcpp::Client<my_robot_interfaces::srv::CatchTurtle>::SharedPtr catch_turtle_client_;
+    rclcpp::TimerBase::SharedPtr control_loop_timer_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<TurtleControllerNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+##### **CREATED** `~/ros2_ws/src/turtlesim_project_cpp/src/turtle_spawner.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include <cmath>
+#include "turtlesim/srv/spawn.hpp"
+#include "turtlesim/srv/kill.hpp"
+#include "my_robot_interfaces/msg/turtle.hpp"
+#include "my_robot_interfaces/msg/turtle_array.hpp"
+#include "my_robot_interfaces/srv/catch_turtle.hpp"
+
+using namespace std::placeholders;
+using namespace std::chrono_literals;
+
+class TurtleSpawnerNode : public rclcpp::Node
+{
+public:
+    TurtleSpawnerNode() : Node("turtle_spawner"), turtle_counter_(0)
+    {
+        this->declare_parameter("turtle_name_prefix", "turtle");
+        this->declare_parameter("spawn_frequency", 0.5);
+        turtle_name_prefix_ = this->get_parameter("turtle_name_prefix").as_string();
+        spawn_frequency_ = this->get_parameter("spawn_frequency").as_double();
+
+        alive_turtles_publisher_ =
+            this->create_publisher<my_robot_interfaces::msg::TurtleArray>("alive_turtles", 10);
+        spawn_client_ = this->create_client<turtlesim::srv::Spawn>("spawn");
+        kill_client_= this->create_client<turtlesim::srv::Kill>("kill");
+        catch_turtle_service_ = this->create_service<my_robot_interfaces::srv::CatchTurtle>(
+            "catch_turtle", std::bind(&TurtleSpawnerNode::callbackCatchTurtle, this, _1, _2));
+        spawn_turtle_timer_ = this->create_wall_timer(
+            std::chrono::milliseconds((int)(1000.0 / spawn_frequency_)),
+            std::bind(&TurtleSpawnerNode::spawnNewTurtle, this));
+    }
+
+private:
+    void publishAliveTurtles()
+    {
+        auto msg = my_robot_interfaces::msg::TurtleArray();
+        msg.turtles = alive_turtles_;
+        alive_turtles_publisher_->publish(msg);
+    }
+
+    void callbackCatchTurtle(const my_robot_interfaces::srv::CatchTurtle::Request::SharedPtr request,
+                             const my_robot_interfaces::srv::CatchTurtle::Response::SharedPtr response)
+    {
+        callKillTurtleService(request->name);
+        response->success = true;
+    }
+
+    // returns random double number in range [0.0, 1.0)
+    double randomDouble()
+    {
+        return double(std::rand()) / (double(RAND_MAX) + 1.0);
+    }
+
+    void spawnNewTurtle()
+    {
+        turtle_counter_++;
+        auto name = turtle_name_prefix_ + std::to_string(turtle_counter_);
+        double x = randomDouble() * 10.0;
+        double y = randomDouble() * 10.0;
+        double theta = randomDouble() * 2 * M_PI;
+
+        callSpawnTurtleService(name, x, y, theta);
+    }
+
+    void callSpawnTurtleService(std::string turtle_name, double x, double y, double theta)
+    {
+        while (!spawn_client_->wait_for_service(1s))
+        {
+            RCLCPP_WARN(this->get_logger(), "Waiting for Service Server to be up...");
+        }
+
+        auto request = std::make_shared<turtlesim::srv::Spawn::Request>();
+        request->name = turtle_name;
+        request->x = x;
+        request->y = y;
+        request->theta = theta;
+
+        turtle_to_save_ = my_robot_interfaces::msg::Turtle();
+        turtle_to_save_.name = turtle_name;
+        turtle_to_save_.x = x;
+        turtle_to_save_.y = y;
+        turtle_to_save_.theta = theta;
+
+        spawn_client_->async_send_request(
+            request, std::bind(&TurtleSpawnerNode::callbackCallSpawnTurtleService, this, _1));
+    }
+
+    void callbackCallSpawnTurtleService(rclcpp::Client<turtlesim::srv::Spawn>::SharedFuture future)
+    {
+        auto response = future.get();
+        if (response->name != "")
+        {
+            RCLCPP_INFO(this->get_logger(), "Turtle %s is now alive.", response->name.c_str());
+            auto new_turtle = my_robot_interfaces::msg::Turtle();
+            new_turtle.name = turtle_to_save_.name;
+            new_turtle.x = turtle_to_save_.x;
+            new_turtle.y = turtle_to_save_.y;
+            new_turtle.theta = turtle_to_save_.theta;
+            alive_turtles_.push_back(new_turtle);
+            publishAliveTurtles();
+
+        }
+    }
+
+    void callKillTurtleService(std::string turtle_name)
+    {
+        while (!kill_client_->wait_for_service(std::chrono::seconds(1)))
+        {
+            RCLCPP_WARN(this->get_logger(), "Waiting for Service Server to be up...");
+        }
+
+        auto request = std::make_shared<turtlesim::srv::Kill::Request>();
+        request->name = turtle_name;
+
+        turtle_to_remove_ = turtle_name;
+
+        kill_client_->async_send_request(
+            request, std::bind(&TurtleSpawnerNode::callbackCallKillTurtleService, this, _1));
+    }
+
+    void callbackCallKillTurtleService(rclcpp::Client<turtlesim::srv::Kill>::SharedFuture future)
+    {
+        (void)future;
+        for (int i = 0; i < (int)alive_turtles_.size(); i++)
+        {
+            if (alive_turtles_.at(i).name == turtle_to_remove_)
+            {
+                alive_turtles_.erase(alive_turtles_.begin() + i);
+                publishAliveTurtles();
+                break;
+            }
+        }
+    }
+
+
+    std::string turtle_name_prefix_;
+    int turtle_counter_;
+    double spawn_frequency_;
+    my_robot_interfaces::msg::Turtle turtle_to_save_;
+    std::vector<my_robot_interfaces::msg::Turtle> alive_turtles_;
+    std::string turtle_to_remove_;
+
+    rclcpp::Publisher<my_robot_interfaces::msg::TurtleArray>::SharedPtr alive_turtles_publisher_;
+    rclcpp::Client<turtlesim::srv::Spawn>::SharedPtr spawn_client_;
+    rclcpp::Client<turtlesim::srv::Kill>::SharedPtr kill_client_;
+    rclcpp::Service<my_robot_interfaces::srv::CatchTurtle>::SharedPtr catch_turtle_service_;
+    rclcpp::TimerBase::SharedPtr spawn_turtle_timer_;
+
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<TurtleSpawnerNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+#### 3. Configure `CMakeLists.txt`, Build & Run
+
+##### **UPDATED** `~/ros2_ws/src/turtlesim_project_cpp/CMakeLists.txt`
+
+```cmake
+cmake_minimum_required(VERSION 3.8)
+project(turtlesim_project_cpp)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# find dependencies
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(turtlesim REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(my_robot_interfaces REQUIRED)
+
+add_executable(controller src/turtle_controller.cpp)
+ament_target_dependencies(controller rclcpp turtlesim geometry_msgs my_robot_interfaces)
+
+add_executable(spawner src/turtle_spawner.cpp)
+ament_target_dependencies(spawner rclcpp turtlesim my_robot_interfaces)
+
+install(TARGETS
+  controller
+  spawner
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+ament_package()
+```
+
+Build `turtlesim_project_cpp`, source, and run directly (or uncomment the `turtlesim_project_cpp` lines in `turtlesim_catch_them_all.launch.xml`):
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select turtlesim_project_cpp
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 run turtlesim_project_cpp controller
+
+# Terminal 3
+ros2 run turtlesim_project_cpp spawner
+```
+
+Stop all terminals with `Ctrl + C`.
