@@ -13,6 +13,7 @@
 5. [ROS 2 Services](#ros-2-services)
 6. [Custom ROS 2 Interfaces](#custom-ros-2-interfaces)
 7. [ROS 2 Parameters](#ros-2-parameters)
+8. [ROS 2 Launch Files](#ros-2-launch-files)
 
 ---
 
@@ -6578,3 +6579,999 @@ ros2 param set /number_publisher number 4
 ```
 
 Stop all terminals with `Ctrl + C`.
+
+---
+
+## ROS 2 Launch Files
+
+### What is a ROS 2 Launch File?
+
+Starting a multi-node robot application manually quickly becomes unmanageable. For example, running three camera driver nodes (each with its own node name, USB device, FPS, and simulation flag), a `robot_news_station` node with a custom parameter, and two `led_panel` nodes with remappings and array parameters requires opening a separate terminal per node and typing long `--ros-args` commands without mistakes.
+
+A **ROS 2 launch file** lets you define and start your entire application—nodes, node renames, topic/service remappings, inline parameters, and YAML parameter files—from a single command.
+
+![ROS 2 Launch File Overview](images/launch-file.webp "ROS 2 Launch File Overview")
+
+#### Key Benefits
+
+| Benefit                 | Description                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Single-Command Startup  | Launch dozens of nodes (real robots commonly run 10+ nodes and 200+ parameters) from one file instead of many shells. |
+| Reproducible Config     | Centralize node names, remappings, and YAML parameters in version-controlled files instead of error-prone CLI flags.  |
+| Multiple Startup Modes  | Maintain separate launch files for simulation, hardware bringup, calibration, or subsystem testing.                   |
+| Cross-Package Execution | Start Python (`my_py_pkg`) and C++ (`my_cpp_pkg`) nodes together from one dedicated bringup package.                  |
+
+---
+
+### Create and Install a Launch File (XML)
+
+While a launch file can technically live in any package, the ROS 2 standard convention is to create a dedicated `<robot_name>_bringup` package (here, `my_robot_bringup`) that holds all launch files and YAML configs for the application.
+
+#### 1. Create the `my_robot_bringup` Package
+
+Navigate to `~/ros2_ws/src` and create an `ament_cmake` package (omitting `--build-type` defaults to `ament_cmake`):
+
+```bash
+cd ~/ros2_ws/src
+ros2 pkg create my_robot_bringup
+```
+
+Remove the unused `include/` and `src/` folders (this package will not compile C++ code) and create a `launch/` directory:
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup
+rm -rf include src
+mkdir launch
+```
+
+The package structure is now:
+
+```text
+my_robot_bringup/
+├── launch/               # XML and Python launch files live here
+├── CMakeLists.txt
+└── package.xml
+```
+
+#### 2. Configure `CMakeLists.txt` to Install `launch/`
+
+Add an `install(DIRECTORY ...)` rule between `find_package(...)` and `ament_package()` so `colcon` copies the `launch/` folder into `install/my_robot_bringup/share/my_robot_bringup/`.
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/CMakeLists.txt`
+
+```cmake
+cmake_minimum_required(VERSION 3.8)
+project(my_robot_bringup)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# find dependencies
+find_package(ament_cmake REQUIRED)
+
+install(DIRECTORY
+  launch
+  DESTINATION share/${PROJECT_NAME}/
+)
+
+ament_package()
+```
+
+> Use curly braces (`${PROJECT_NAME}`), not parentheses (`$(PROJECT_NAME)`), in `CMakeLists.txt`, and make sure the destination starts with `share/`.
+
+#### 3. Create `number_app.launch.xml` (Incremental Step 1)
+
+Create `number_app.launch.xml` inside `~/ros2_ws/src/my_robot_bringup/launch/`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup/launch
+touch number_app.launch.xml
+```
+
+Every XML launch file starts with an outer `<launch>...</launch>` tag. Add one `<node>` tag for `my_py_pkg`/`number_publisher` and another for `my_cpp_pkg`/`number_counter` (the `pkg` and `exec` attributes match the arguments you pass to `ros2 run <pkg> <exec>`):
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="number_publisher" />
+    <node pkg="my_cpp_pkg" exec="number_counter" />
+</launch>
+```
+
+#### 4. Declare Execution Dependencies in `package.xml`
+
+Because `my_robot_bringup` executes nodes from `my_py_pkg` and `my_cpp_pkg` at runtime without compiling against them, add them as `<exec_depend>` entries in `package.xml`.
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/package.xml`
+
+```xml
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>my_robot_bringup</name>
+  <version>0.0.0</version>
+  <description>TODO: Package description</description>
+  <maintainer email="ed@todo.todo">ed</maintainer>
+  <license>TODO: License declaration</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>my_py_pkg</exec_depend>
+  <exec_depend>my_cpp_pkg</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+```
+
+#### 5. Build, Source & Launch with `ros2 launch`
+
+Build `my_robot_bringup`, source the workspace, and run the launch file from **Terminal 1** (note `ros2 launch`, not `ros2 run`):
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app.launch.xml
+```
+
+**Expected output (Terminal 1):**
+
+```text
+[INFO] [launch]: All log files can be found below /home/ed/.ros/log/...
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [number_publisher-1]: process started with pid [12345]
+[INFO] [number_counter-2]: process started with pid [12346]
+[number_publisher-1] [INFO] [1700000000.123456789] [number_publisher]: Number publisher has been started.
+[number_counter-2] [INFO] [1700000000.124567890] [number_counter]: Number counter has been started.
+```
+
+> Each time you add or edit a launch file, re-run `colcon build --packages-select my_robot_bringup` and `source install/setup.bash` so the updated file is copied to `install/`.
+
+In **Terminal 2**, verify both nodes and topics are active and inspect the graph with `rqt_graph` (select **Nodes/Topics (all)** and uncheck the **Hide** boxes if needed):
+
+```bash
+# Terminal 2
+ros2 node list
+ros2 topic list
+ros2 topic echo /number_count
+rqt_graph
+```
+
+**Expected output (Terminal 2 — `ros2 node list` & `ros2 topic echo`):**
+
+```text
+/number_counter
+/number_publisher
+```
+
+```text
+data: 2
+---
+data: 4
+---
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+### Python Launch Files (Python vs. XML)
+
+ROS 2 supports three launch file languages: **XML**, **Python**, and **YAML**.
+
+| Format | Pros                                                                     | Cons / Recommendation                                                   |
+| ------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| XML    | Concise, declarative, easy to read and debug (`<node>`, `<remap>`, etc.) | Advanced conditional/dynamic logic may require including a Python file  |
+| Python | Full Python ecosystem, common in older ROS 2 tutorials/repos             | Verbose boilerplate and non-obvious imports for simple descriptions     |
+| YAML   | Declarative syntax                                                       | Rarely used in the ROS 2 community; XML is clearer and less error-prone |
+
+> Use **XML** whenever possible for clarity and maintainability. Knowing the Python launch structure lets you read existing repositories—and you can always `<include>` a Python launch file directly inside an XML launch file.
+
+#### 1. Create `number_app.launch.py` (Minimal → Complete)
+
+Create `number_app.launch.py` inside `~/ros2_ws/src/my_robot_bringup/launch/`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup/launch
+touch number_app.launch.py
+```
+
+Every Python launch file must define `generate_launch_description()` and return a `LaunchDescription` object. Start with `LaunchDescription`, import `Node` from `launch_ros.actions`, create both node descriptions, and register them with `ld.add_action(...)`:
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.py`
+
+```python
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    ld = LaunchDescription()
+
+    number_publisher = Node(
+        package="my_py_pkg",
+        executable="number_publisher"
+    )
+
+    number_counter = Node(
+        package="my_cpp_pkg",
+        executable="number_counter"
+    )
+
+    ld.add_action(number_publisher)
+    ld.add_action(number_counter)
+
+    return ld
+```
+
+Build, source, and test the Python launch file:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app.launch.py
+```
+
+It starts `number_publisher` and `number_counter` identically to `number_app.launch.xml`. Stop with `Ctrl + C`.
+
+#### 2. Include a Python Launch File Inside an XML Launch File
+
+If an existing package provides a Python launch file (or uses Python-only launch logic), you can import it into an XML launch file with `<include>` and `$(find-pkg-share <package_name>)`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup/launch
+touch number_app_from_python.launch.xml
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app_from_python.launch.xml`
+
+```xml
+<launch>
+    <include file="$(find-pkg-share my_robot_bringup)/launch/number_app.launch.py" />
+</launch>
+```
+
+> `$(find-pkg-share my_robot_bringup)` resolves to `install/my_robot_bringup/share/my_robot_bringup`, which is why installing into `share/${PROJECT_NAME}/` in `CMakeLists.txt` is essential.
+
+Build, source, launch, and verify with `rqt_graph` in a second terminal:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app_from_python.launch.xml
+
+# Terminal 2
+rqt_graph
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+### Renaming Nodes & Remapping Topics in a Launch File
+
+Just like passing `--ros-args -r __node:=...` and `-r old_topic:=new_topic` on the CLI, you can rename nodes and remap topics or services directly inside a launch file.
+
+#### 1. Rename Nodes (`name` Attribute)
+
+Add `name="..."` to each `<node>` tag in `number_app.launch.xml`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="number_publisher" name="my_number_publisher" />
+    <node pkg="my_cpp_pkg" exec="number_counter" name="my_number_counter" />
+</launch>
+```
+
+Build, source, launch, and verify the renamed nodes in **Terminal 2**:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app.launch.xml
+
+# Terminal 2
+ros2 node list
+rqt_graph
+```
+
+**Expected output (Terminal 2 — `ros2 node list`):**
+
+```text
+/my_number_counter
+/my_number_publisher
+```
+
+Notice that the process logs in **Terminal 1** still show the executable names (`number_publisher-1`, `number_counter-2`), while the ROS 2 graph shows the new node names (`/my_number_publisher`, `/my_number_counter`). Stop all terminals with `Ctrl + C`.
+
+#### 2. Remap Topics & Services (`<remap>` Tag)
+
+To add child tags inside `<node>`, replace the self-closing `/>` with an explicit `</node>` closing tag and insert `<remap from="..." to="..." />`. Remap `number` to `my_number` on **both** nodes so the publisher and subscriber stay connected:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="number_publisher" name="my_number_publisher">
+        <remap from="number" to="my_number" />
+    </node>
+    <node pkg="my_cpp_pkg" exec="number_counter" name="my_number_counter">
+        <remap from="number" to="my_number" />
+    </node>
+</launch>
+```
+
+> `<remap>` works identically for both topics and services.
+
+Build, source, launch, and verify `/my_number` is active in **Terminal 2**:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app.launch.xml
+
+# Terminal 2
+ros2 topic list
+rqt_graph
+```
+
+**Expected output (Terminal 2 — `ros2 topic list`):**
+
+```text
+/my_number
+/number_count
+/parameter_events
+/rosout
+```
+
+Stop all terminals with `Ctrl + C`.
+
+#### 3. Equivalent Python Syntax (`name` & `remappings`)
+
+In `number_app.launch.py`, node renaming uses `name="..."` and remapping uses `remappings=[("from", "to")]` (a list of tuples):
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.py`
+
+```python
+from launch import LaunchDescription
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    ld = LaunchDescription()
+
+    number_publisher = Node(
+        package="my_py_pkg",
+        executable="number_publisher",
+        name="my_number_publisher",
+        remappings=[("number", "my_number")]
+    )
+
+    number_counter = Node(
+        package="my_cpp_pkg",
+        executable="number_counter",
+        name="my_number_counter",
+        remappings=[("number", "my_number")]
+    )
+
+    ld.add_action(number_publisher)
+    ld.add_action(number_counter)
+
+    return ld
+```
+
+---
+
+### Setting & Loading Parameters in a Launch File
+
+Parameters can be set inline inside `<node>` tags (useful for 1–2 parameters) or loaded from YAML files stored inside the bringup package (recommended for larger configurations).
+
+#### 1. Set Parameters Inline (`<param>` Tag)
+
+`my_number_publisher` declares two parameters: `number` (`int64`) and `timer_period` (`float64`). Pass them with `<param name="..." value="..." />`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="number_publisher" name="my_number_publisher">
+        <remap from="number" to="my_number" />
+        <param name="number" value="6" />
+        <param name="timer_period" value="1.5" />
+    </node>
+    <node pkg="my_cpp_pkg" exec="number_counter" name="my_number_counter">
+        <remap from="number" to="my_number" />
+    </node>
+</launch>
+```
+
+Build, source, launch, and verify the published value and parameter values in **Terminal 2**:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app.launch.xml
+
+# Terminal 2
+ros2 topic echo /my_number
+ros2 param list
+ros2 param get /my_number_publisher number
+ros2 param get /my_number_publisher timer_period
+```
+
+**Expected output (Terminal 2):**
+
+```text
+data: 6
+---
+```
+
+```text
+Integer value is: 6
+Double value is: 1.5
+```
+
+Stop all terminals with `Ctrl + C`.
+
+#### 2. Store & Install YAML Parameter Files in `config/`
+
+Instead of keeping YAML files in `~/yaml_params/`, place them in a `config/` directory inside `my_robot_bringup` so everything travels with the package:
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup
+mkdir config
+touch config/number_app.yaml
+```
+
+Update `CMakeLists.txt` to install both `launch` and `config` into `share/${PROJECT_NAME}/`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/CMakeLists.txt`
+
+```cmake
+cmake_minimum_required(VERSION 3.8)
+project(my_robot_bringup)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# find dependencies
+find_package(ament_cmake REQUIRED)
+
+install(DIRECTORY
+  launch config
+  DESTINATION share/${PROJECT_NAME}/
+)
+
+ament_package()
+```
+
+Write `config/number_app.yaml` matching the renamed node (`/my_number_publisher`):
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/config/number_app.yaml`
+
+```yaml
+/my_number_publisher:
+  ros__parameters:
+    number: 6
+    timer_period: 1.5
+```
+
+#### 3. Load the YAML File in XML (`<param from="..." />`)
+
+Comment out the inline `<param>` lines in `number_app.launch.xml` and load `number_app.yaml` using `$(find-pkg-share my_robot_bringup)`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="number_publisher" name="my_number_publisher">
+        <remap from="number" to="my_number" />
+        <!-- <param name="number" value="6" />
+        <param name="timer_period" value="1.5" /> -->
+        <param from="$(find-pkg-share my_robot_bringup)/config/number_app.yaml" />
+    </node>
+    <node pkg="my_cpp_pkg" exec="number_counter" name="my_number_counter">
+        <remap from="number" to="my_number" />
+    </node>
+</launch>
+```
+
+Build, source, launch, and verify parameters load from the YAML file:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app.launch.xml
+
+# Terminal 2
+ros2 param get /my_number_publisher number
+ros2 param get /my_number_publisher timer_period
+```
+
+**Expected output (Terminal 2):**
+
+```text
+Integer value is: 6
+Double value is: 1.5
+```
+
+Stop all terminals with `Ctrl + C`.
+
+#### 4. Equivalent Python Syntax (Inline & YAML)
+
+In Python launch files, `parameters` takes a list of dictionaries (`[{"param": value}, ...]`) for inline values, or a file path built with `os.path.join(get_package_share_directory(...), ...)`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.py`
+
+```python
+from launch import LaunchDescription
+from launch_ros.actions import Node
+from ament_index_python.packages import get_package_share_directory
+import os
+
+
+def generate_launch_description():
+    ld = LaunchDescription()
+
+    param_config = os.path.join(get_package_share_directory("my_robot_bringup"),
+                                "config", "number_app.yaml")
+
+    number_publisher = Node(
+        package="my_py_pkg",
+        executable="number_publisher",
+        name="my_number_publisher",
+        remappings=[("number", "my_number")],
+        # parameters=[
+        #     {"number": 12},
+        #     {"timer_period": 1.3}
+        # ]
+        parameters=[param_config]
+    )
+
+    number_counter = Node(
+        package="my_cpp_pkg",
+        executable="number_counter",
+        name="my_number_counter",
+        remappings=[("number", "my_number")]
+    )
+
+    ld.add_action(number_publisher)
+    ld.add_action(number_counter)
+
+    return ld
+```
+
+---
+
+### Adding Namespaces to Nodes
+
+A **namespace** prepends a prefix (such as `/robot1`, `/robot2`, or `/abc`) to a node's name as well as its relative topics and services. This lets you run multiple identical robot stacks in the same ROS 2 graph without name collisions or cross-talk.
+
+#### 1. Add a Namespace from the CLI (`__ns`)
+
+First run `number_publisher` normally to confirm its default names:
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg number_publisher
+
+# Terminal 2
+ros2 node list
+ros2 topic list
+```
+
+**Expected output (Terminal 2):**
+
+```text
+/number_publisher
+```
+
+```text
+/number
+/parameter_events
+/rosout
+```
+
+Stop **Terminal 1** (`Ctrl + C`) and restart with `-r __ns:=/test`:
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg number_publisher --ros-args -r __ns:=/test
+
+# Terminal 2
+ros2 node list
+ros2 topic list
+ros2 param list
+```
+
+**Expected output (Terminal 2):**
+
+```text
+/test/number_publisher
+```
+
+```text
+/parameter_events
+/rosout
+/test/number
+```
+
+```text
+/test/number_publisher:
+  number
+  ...
+```
+
+The namespace `/test` automatically prefixed both the node name (`/test/number_publisher`) and the topic (`/test/number`). Stop all terminals with `Ctrl + C`.
+
+#### 2. Leading Slash Behavior (`"number"` vs. `"/number"`)
+
+In `number_publisher.py`, `"number"` has no leading `/`, so ROS 2 treats it as **relative** to the node's namespace. Temporarily test changing `"number"` to `"/number"` (an **absolute** name):
+
+```python
+        # Temporary experiment in number_publisher.py
+        self.number_publisher_ = self.create_publisher(Int64, "/number", 10)
+```
+
+Build `my_py_pkg`, source, and run with `-r __ns:=/test`:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg
+source install/setup.bash
+
+# Terminal 1
+ros2 run my_py_pkg number_publisher --ros-args -r __ns:=/test
+
+# Terminal 2
+ros2 node list
+ros2 topic list
+```
+
+**Expected output (Terminal 2):**
+
+```text
+/test/number_publisher
+```
+
+```text
+/number
+/parameter_events
+/rosout
+```
+
+Because `"/number"` starts with `/`, it ignores the `/test` namespace and stays at the root (`/number`). Always omit leading slashes in node code (`"number"`, not `"/number"`) so nodes remain portable across namespaces.
+
+Revert `number_publisher.py` back to `"number"`, rebuild `my_py_pkg`, and verify `/test/number` returns:
+
+```python
+        self.number_publisher_ = self.create_publisher(Int64, "number", 10)
+```
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg
+source install/setup.bash
+```
+
+Stop all terminals with `Ctrl + C`.
+
+#### 3. Namespaces & Remappings in Launch Files
+
+Add `namespace="/abc"` to `my_number_publisher` first, and watch how `<remap>` interacts with leading slashes:
+
+- If a `<remap>` uses a leading slash (`from="/number"`), adding `namespace="/abc"` causes a mismatch because the topic is now `/abc/number`, not `/number`, so the remapping silently fails to match.
+- Using **relative** names in `<remap from="number" to="my_number" />` (without leading slashes) applies the namespace automatically so `/abc/number` remaps to `/abc/my_number`.
+
+Apply `namespace="/abc"` to **both** nodes in `number_app.launch.xml` (Final Code):
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="number_publisher" name="my_number_publisher" namespace="/abc">
+        <remap from="number" to="my_number" />
+        <!-- <param name="number" value="6" />
+        <param name="timer_period" value="1.5" /> -->
+        <param from="$(find-pkg-share my_robot_bringup)/config/number_app.yaml" />
+    </node>
+    <node pkg="my_cpp_pkg" exec="number_counter" name="my_number_counter" namespace="/abc">
+        <remap from="number" to="my_number" />
+    </node>
+</launch>
+```
+
+And the equivalent final `number_app.launch.py` using `namespace="/abc"`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/number_app.launch.py`
+
+```python
+from launch import LaunchDescription
+from launch_ros.actions import Node
+from ament_index_python.packages import get_package_share_directory
+import os
+
+def generate_launch_description():
+    ld = LaunchDescription()
+
+    param_config = os.path.join(get_package_share_directory("my_robot_bringup"),
+                                 "config", "number_app.yaml")
+
+    number_publisher = Node(
+        package="my_py_pkg",
+        executable="number_publisher",
+        namespace="/abc",
+        name="my_number_publisher",
+        remappings=[("number", "my_number")],
+        # parameters=[
+        #     {"number": 12},
+        #     {"timer_period": 1.3}
+        # ]
+        parameters=[param_config]
+    )
+
+    number_counter = Node(
+        package="my_cpp_pkg",
+        executable="number_counter",
+        namespace="/abc",
+        name="my_number_counter",
+        remappings=[("number", "my_number")]
+    )
+
+    ld.add_action(number_publisher)
+    ld.add_action(number_counter)
+
+    return ld
+```
+
+Build, source, launch, and inspect in **Terminal 2**:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup number_app.launch.xml
+
+# Terminal 2
+ros2 node list
+ros2 topic list
+rqt_graph
+```
+
+**Expected output (Terminal 2):**
+
+```text
+/abc/my_number_counter
+/abc/my_number_publisher
+```
+
+```text
+/abc/my_number
+/abc/number_count
+/parameter_events
+/rosout
+```
+
+> In `rqt_graph`, adjust the **Group: Namespaces** spinbox (`0` vs. `1`) to toggle bounding boxes around nodes sharing the `/abc` namespace.
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+### Activity: Launch the Robot News Radio System
+
+Build an XML launch file (`radio.launch.xml`) in `my_robot_bringup` that starts five `robot_news_station` nodes—each with a unique node name and `robot_name` parameter—together with the `smartphone` subscriber node to produce the following `rqt_graph`:
+
+![Robot News Radio Launch File rqt_graph](images/activity-launch-file.webp "Robot News Radio Launch File rqt_graph")
+
+#### 1. Verify Node, Topic & Parameter Names via CLI
+
+Before writing the launch file, run one `robot_news_station` instance from the terminal to confirm the exact executable, topic, and parameter names:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg robot_news_station --ros-args -r __node:=robot_news_station_giskard -p robot_name:=Giskard
+
+# Terminal 2
+ros2 node list
+ros2 topic list
+ros2 param list
+ros2 topic echo /robot_news
+```
+
+**Expected output (Terminal 2):**
+
+```text
+/robot_news_station_giskard
+```
+
+```text
+/parameter_events
+/robot_news
+```
+
+```text
+data: Hi, this is Giskard from the robot news station.
+---
+```
+
+Stop both terminals with `Ctrl + C`.
+
+#### 2. Create `radio.launch.xml` Incrementally (Inline Parameters)
+
+Create `radio.launch.xml` inside `~/ros2_ws/src/my_robot_bringup/launch/` and test **Step 1** with a single publisher first:
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup/launch
+touch radio.launch.xml
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/launch/radio.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_giskard">
+        <param name="robot_name" value="Giskard" />
+    </node>
+</launch>
+```
+
+Build, source, launch, and verify `/robot_news` and `rqt_graph`:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup radio.launch.xml
+
+# Terminal 2
+ros2 node list
+ros2 topic echo /robot_news
+```
+
+Stop both terminals (`Ctrl + C`), then expand `radio.launch.xml` to all five stations (`giskard`, `bb8`, `daneel`, `jander`, `c3po`) plus `smartphone`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/radio.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_giskard">
+        <param name="robot_name" value="Giskard" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_bb8">
+        <param name="robot_name" value="BB8" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_daneel">
+        <param name="robot_name" value="Daneel" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_jander">
+        <param name="robot_name" value="Jander" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_c3po">
+        <param name="robot_name" value="C3PO" />
+    </node>
+    <node pkg="my_py_pkg" exec="smartphone" />
+</launch>
+```
+
+Build, source, and launch to confirm all five stations and `smartphone` run together:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup radio.launch.xml
+
+# Terminal 2
+rqt_graph
+```
+
+**Expected output (Terminal 1 — `smartphone` receiving all five stations):**
+
+```text
+[smartphone-6] [INFO] [1700000000.123456789] [smartphone]: Hi, this is Giskard from the robot news station.
+[smartphone-6] [INFO] [1700000000.124567890] [smartphone]: Hi, this is BB8 from the robot news station.
+[smartphone-6] [INFO] [1700000000.125678901] [smartphone]: Hi, this is Daneel from the robot news station.
+[smartphone-6] [INFO] [1700000000.126789012] [smartphone]: Hi, this is Jander from the robot news station.
+[smartphone-6] [INFO] [1700000000.127890123] [smartphone]: Hi, this is C3PO from the robot news station.
+```
+
+Stop both terminals with `Ctrl + C`.
+
+#### 3. Refactor Parameters into `config/radio_config.yaml` (Final Code)
+
+Move all five `robot_name` parameters into a single YAML file inside `config/` (already installed by `CMakeLists.txt`). Match each top-level YAML key (with leading `/`) to its node `name`:
+
+```bash
+cd ~/ros2_ws/src/my_robot_bringup/config
+touch radio_config.yaml
+```
+
+##### **CREATED** `~/ros2_ws/src/my_robot_bringup/config/radio_config.yaml`
+
+```yaml
+/robot_news_station_giskard:
+  ros__parameters:
+    robot_name: "Giskard"
+
+/robot_news_station_bb8:
+  ros__parameters:
+    robot_name: "BB8"
+
+/robot_news_station_daneel:
+  ros__parameters:
+    robot_name: "Daneel"
+
+/robot_news_station_jander:
+  ros__parameters:
+    robot_name: "Jander"
+
+/robot_news_station_c3po:
+  ros__parameters:
+    robot_name: "C3PO"
+```
+
+Update `radio.launch.xml` so every station node loads its block from `radio_config.yaml`:
+
+##### **UPDATED** `~/ros2_ws/src/my_robot_bringup/launch/radio.launch.xml`
+
+```xml
+<launch>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_giskard">
+        <param from="$(find-pkg-share my_robot_bringup)/config/radio_config.yaml" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_bb8">
+        <param from="$(find-pkg-share my_robot_bringup)/config/radio_config.yaml" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_daneel">
+        <param from="$(find-pkg-share my_robot_bringup)/config/radio_config.yaml" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_jander">
+        <param from="$(find-pkg-share my_robot_bringup)/config/radio_config.yaml" />
+    </node>
+    <node pkg="my_py_pkg" exec="robot_news_station" name="robot_news_station_c3po">
+        <param from="$(find-pkg-share my_robot_bringup)/config/radio_config.yaml" />
+    </node>
+    <node pkg="my_py_pkg" exec="smartphone" />
+</launch>
+```
+
+Build `my_robot_bringup`, source, launch, and verify in **Terminal 2** with `rqt_graph`:
+
+```bash
+# Terminal 1
+cd ~/ros2_ws
+colcon build --packages-select my_robot_bringup
+source install/setup.bash
+ros2 launch my_robot_bringup radio.launch.xml
+
+# Terminal 2
+rqt_graph
+```
+
+`smartphone` prints news from all five stations (`Giskard`, `BB8`, `Daneel`, `Jander`, `C3PO`) and `rqt_graph` matches the target diagram. Stop all terminals with `Ctrl + C`.
