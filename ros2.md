@@ -647,7 +647,7 @@ Passing `--license` removes the warning, writes `<license>Apache-2.0</license>` 
 
 A node is a single-purpose executable subprogram inside a package (similar to a class in object-oriented programming). Nodes run as separate processes and communicate across packages via topics, services, actions, and parameters.
 
-![ROS 2 Packages and Nodes Architecture](images/nodes.png "ROS 2 Packages and Nodes Architecture")
+![ROS 2 Packages and Nodes Architecture](images/nodes.webp "ROS 2 Packages and Nodes Architecture")
 
 In a modular robot architecture:
 
@@ -1142,7 +1142,7 @@ Press `Ctrl + C` to stop the node.
 
 Both `rclcpp` and `rclpy` are built on top of `rcl` (ROS Client Library), a pure C library that exposes core ROS 2 functionality and bridges to the underlying DDS (Data Distribution Service) middleware handling inter-node communication.
 
-![ROS 2 Client Libraries Architecture](images/rcl.png "ROS 2 Client Libraries Architecture")
+![ROS 2 Client Libraries Architecture](images/rcl.webp "ROS 2 Client Libraries Architecture")
 
 | Library                 | Language       | Notes                                                                     |
 | ----------------------- | -------------- | ------------------------------------------------------------------------- |
@@ -1582,7 +1582,7 @@ Click **Refresh** in `rqt_graph`—the simulator node now appears as `/my_turtle
 
 Recreate the 4-node graph shown below using `my_py_pkg`, `my_cpp_pkg`, `turtlesim`, and `rqt_graph`:
 
-![ROS 2 Multi-Node rqt_graph Activity](images/nodes-graph.png "ROS 2 Multi-Node rqt_graph Activity")
+![ROS 2 Multi-Node rqt_graph Activity](images/nodes-graph.webp "ROS 2 Multi-Node rqt_graph Activity")
 
 #### Target Nodes
 
@@ -2473,7 +2473,7 @@ The turtle immediately begins driving in a continuous circle. Press `Ctrl + C` i
 
 Build the two-node, two-topic data pipeline shown below—first in Python (incrementally), and then review the equivalent C++ implementation.
 
-![Number Publisher and Counter Pipeline](images/subs-pubs-activity.png "Number Publisher and Counter Pipeline")
+![Number Publisher and Counter Pipeline](images/subs-pubs-activity.webp "Number Publisher and Counter Pipeline")
 
 - `/number_publisher` publishes a constant integer (`2`) every `1.0` second on `/number` (`example_interfaces/msg/Int64`).
 - `/number_counter` subscribes to `/number`, adds each received value to a running `counter_`, and publishes the updated total on `/number_count` (`example_interfaces/msg/Int64`).
@@ -2933,7 +2933,7 @@ While topics provide continuous, unidirectional data streams, a **ROS 2 service*
 
 Think of a service like an online HTTP weather endpoint: a client sends a request (e.g., a location) to a URL (the service name), and the server processes it and sends back a structured response (e.g., the weather forecast).
 
-![ROS 2 Services Battery and LED Panel Architecture](images/services.png "ROS 2 Services Battery and LED Panel Architecture")
+![ROS 2 Services Battery and LED Panel Architecture](images/services.webp "ROS 2 Services Battery and LED Panel Architecture")
 
 In the robotics example above:
 
@@ -4026,7 +4026,7 @@ Both turtles vanish from the window. Stop all terminals with `Ctrl + C`.
 
 Extend the `number_counter` node from the previous section—which subscribes to `/number` and publishes the running total to `/number_count`—by adding a `/reset_counter` service server inside the same node.
 
-![Number Publisher and Counter Pipeline for Reset Service Activity](images/services-activity.png "Number Publisher and Counter Pipeline for Reset Service Activity")
+![Number Publisher and Counter Pipeline for Reset Service Activity](images/services-activity.webp "Number Publisher and Counter Pipeline for Reset Service Activity")
 
 - Interface: `example_interfaces/srv/SetBool`
 - Service name: `reset_counter`
@@ -4859,7 +4859,7 @@ Stop Terminal 1 with `Ctrl + C`.
 
 Build a complete two-node system combining a custom `.msg` topic, a custom `.srv` service, input validation, and a timed state machine.
 
-![Battery and LED Panel Architecture](images/interfaces-activity.png "Battery and LED Panel Architecture")
+![Battery and LED Panel Architecture](images/interfaces-activity.webp "Battery and LED Panel Architecture")
 
 #### Specifications
 
