@@ -12,6 +12,7 @@
 4. [ROS 2 Topics, Pub/Sub & Bags](#ros-2-topics-pubsub--bags)
 5. [ROS 2 Services](#ros-2-services)
 6. [Custom ROS 2 Interfaces](#custom-ros-2-interfaces)
+7. [ROS 2 Parameters](#ros-2-parameters)
 
 ---
 
@@ -19,7 +20,7 @@
 
 ROS 2 (Robot Operating System 2) is an open-source robotics middleware and framework—the successor to ROS 1—designed to build modular, scalable, and reusable robot software.
 
-#### Core Capabilities
+#### Capabilities
 
 | Concept                  | Description                                                                                                           |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -1627,7 +1628,7 @@ According to the ROS 2 documentation, a **topic** is a named bus over which node
 - A **subscriber** listens to that topic to receive the stream (like a phone or car stereo tuned to `98.7` and decoding FM).
 - Both sides must agree on the **topic name** and the **message type** (an FM receiver cannot decode an AM broadcast).
 
-#### Core Characteristics
+#### Characteristics
 
 | Property              | Description                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -2940,16 +2941,16 @@ In the robotics example above:
 - The **Battery node** hosts a **service client** for `set_led`. When the battery drops low, it sends a request (`LED number: 3, state: on`); the LED panel node turns on LED 3 and replies with a response (`Success: true`). Later, once recharged, the battery node sends another request to turn LED 3 off.
 - Both nodes remain decoupled—neither knows about the other's internal implementation, only the shared service name and interface.
 
-#### Core Characteristics
+#### Characteristics
 
-| Property            | Description                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Client / Server     | One-to-one interaction per call: a client sends a **request** message and receives a **response** message back.          |
+| Property            | Description                                                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Client / Server     | One-to-one interaction per call: a client sends a **request** message and receives a **response** message back.             |
 | Pair of Messages    | Defined by a service name and a `.srv` interface containing two message sections (request and response) separated by `---`. |
-| Synchronous / Async | Clients can block synchronously or (recommended in ROS 2) send asynchronously and handle the reply via a future/callback. |
-| Single Server Rule  | A service can have **many clients**, but should have **only one server** advertising a given service name.               |
-| Naming Convention   | Use action **verbs** for service names (e.g., `set_led`, `add_two_ints`, `reset_counter`, `enable_motor`).               |
-| Language Agnostic   | Implemented via `rclpy` (Python) and `rclcpp` (C++)—Python clients work seamlessly with C++ servers and vice versa.      |
+| Synchronous / Async | Clients can block synchronously or (recommended in ROS 2) send asynchronously and handle the reply via a future/callback.   |
+| Single Server Rule  | A service can have **many clients**, but should have **only one server** advertising a given service name.                  |
+| Naming Convention   | Use action **verbs** for service names (e.g., `set_led`, `add_two_ints`, `reset_counter`, `enable_motor`).                  |
+| Language Agnostic   | Implemented via `rclpy` (Python) and `rclcpp` (C++)—Python clients work seamlessly with C++ servers and vice versa.         |
 
 ---
 
@@ -3190,7 +3191,7 @@ from example_interfaces.srv import AddTwoInts
 def main(args=None):
     rclpy.init(args=args)
     node = Node("add_two_ints_client_no_oop")
-    
+
     client = node.create_client(AddTwoInts, "add_two_ints")
     while not client.wait_for_service(1.0):
         node.get_logger().warn("Waiting for Add Two Ints server...")
@@ -3352,7 +3353,7 @@ class AddTwoIntsClient(Node):
     def call_add_two_ints(self, a, b):
         while not self.client_.wait_for_service(1.0):
             self.get_logger().warn("Waiting for Add Two Ints server...")
-        
+
         request = AddTwoInts.Request()
         request.a = a
         request.b = b
@@ -3533,7 +3534,7 @@ int main(int argc, char **argv)
 {
     rclcpp::init(argc, argv);
     auto node = std::make_shared<rclcpp::Node>("add_two_ints_client_no_oop");
-    
+
     auto client = node->create_client<example_interfaces::srv::AddTwoInts>("add_two_ints");
     while (!client->wait_for_service(1s))
     {
@@ -3764,12 +3765,12 @@ ros2 run my_cpp_pkg add_two_ints_server
 
 Run the following `ros2 service` commands in **Terminal 2** (keep Terminal 1 running).
 
-| Command                                                   | Purpose                                                  |
-| --------------------------------------------------------- | -------------------------------------------------------- |
-| `ros2 service list`                                       | List all currently active services                       |
-| `ros2 service type /add_two_ints`                         | Show the service interface type (note: `type`, not `info`) |
-| `ros2 interface show example_interfaces/srv/AddTwoInts`   | Show the request and response fields separated by `---`  |
-| `ros2 service call <service> <type> <yaml_request>`       | Call a service directly from the terminal                |
+| Command                                                 | Purpose                                                    |
+| ------------------------------------------------------- | ---------------------------------------------------------- |
+| `ros2 service list`                                     | List all currently active services                         |
+| `ros2 service type /add_two_ints`                       | Show the service interface type (note: `type`, not `info`) |
+| `ros2 interface show example_interfaces/srv/AddTwoInts` | Show the request and response fields separated by `---`    |
+| `ros2 service call <service> <type> <yaml_request>`     | Call a service directly from the terminal                  |
 
 #### 1. List Services & Inspect Types
 
@@ -4263,13 +4264,13 @@ When you run `colcon build`, ROS 2's `rosidl` code-generation pipeline parses yo
 
 Message and service definitions support primitive types, fixed/unbounded arrays (`type[]`), and nested messages from the same or other packages:
 
-| `.msg` / `.srv` Type | C++ Equivalent        | Python Equivalent | Notes                                |
-| -------------------- | --------------------- | ----------------- | ------------------------------------ |
-| `bool`               | `bool`                | `bool`            | `true` / `false` (`True` / `False`)  |
+| `.msg` / `.srv` Type | C++ Equivalent        | Python Equivalent | Notes                                  |
+| -------------------- | --------------------- | ----------------- | -------------------------------------- |
+| `bool`               | `bool`                | `bool`            | `true` / `false` (`True` / `False`)    |
 | `int64`              | `int64_t`             | `int`             | Also `int8`, `int16`, `int32`, `uint*` |
-| `float64`            | `double`              | `float`           | Also `float32` (`float` in C++)      |
-| `string`             | `std::string`         | `str`             | UTF-8 text                           |
-| `<type>[]`           | `std::vector<<type>>` | `list`            | Dynamic array (e.g., `int64[]`)      |
+| `float64`            | `double`              | `float`           | Also `float32` (`float` in C++)        |
+| `string`             | `std::string`         | `str`             | UTF-8 text                             |
+| `<type>[]`           | `std::vector<<type>>` | `list`            | Dynamic array (e.g., `int64[]`)        |
 
 > **Nesting rule:** You can embed a `.msg` inside another `.msg` or inside a `.srv`, but you **cannot** embed a `.srv` inside another `.srv`.
 
@@ -4277,12 +4278,12 @@ Message and service definitions support primitive types, fixed/unbounded arrays 
 
 Before creating a custom interface, check whether a standard ROS 2 package already fits your hardware or sensor data (for example, in `ros2/example_interfaces` or `ros2/common_interfaces` on GitHub):
 
-| Package              | Example Interfaces                                  | Typical Use Case                                      |
-| -------------------- | --------------------------------------------------- | ----------------------------------------------------- |
-| `example_interfaces` | `Int64`, `String`, `AddTwoInts`, `SetBool`          | Simple primitives, learning, and basic service triggers |
-| `std_srvs`           | `Empty`, `SetBool`, `Trigger`                       | Generic empty or boolean service triggers             |
-| `geometry_msgs`      | `Twist` (`Vector3 linear`, `Vector3 angular`), `Pose` | Mobile robot velocity commands and poses             |
-| `sensor_msgs`        | `JointState` (`std_msgs/Header` + arrays), `Image`, `Imu`, `LaserScan` | Robotic arm encoders, cameras, IMUs, and lidars |
+| Package              | Example Interfaces                                                     | Typical Use Case                                        |
+| -------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------- |
+| `example_interfaces` | `Int64`, `String`, `AddTwoInts`, `SetBool`                             | Simple primitives, learning, and basic service triggers |
+| `std_srvs`           | `Empty`, `SetBool`, `Trigger`                                          | Generic empty or boolean service triggers               |
+| `geometry_msgs`      | `Twist` (`Vector3 linear`, `Vector3 angular`), `Pose`                  | Mobile robot velocity commands and poses                |
+| `sensor_msgs`        | `JointState` (`std_msgs/Header` + arrays), `Image`, `Imu`, `LaserScan` | Robotic arm encoders, cameras, IMUs, and lidars         |
 
 If a common interface package (such as `shape_msgs`) is not yet installed, install it via `apt` by replacing underscores with dashes:
 
@@ -5573,6 +5574,1007 @@ ros2 topic echo /led_panel_state
 
 # Terminal 3
 ros2 run my_cpp_pkg battery
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+## ROS 2 Parameters
+
+### What is a ROS 2 Parameter?
+
+Hardcoding configuration values—such as a camera USB device path (`/dev/ttyACM0`), frame rate (`30` vs. `60` FPS), or simulation flag (`true` vs. `false`)—forces you to edit source code and rebuild every time a setting changes, or duplicate code when launching multiple instances of the same node.
+
+A **ROS 2 parameter** is a runtime configuration value declared inside a node so you can pass or override settings when starting the node (via CLI flags, YAML files, or launch files) without modifying or recompiling code.
+
+#### Characteristics
+
+| Property             | Description                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Runtime Configurable | Declare parameters in code with a default value, then override them at startup without touching source code or rebuilding.           |
+| Node-Scoped Lifetime | Each running node owns its own parameter set; parameters exist only while that node is alive (even across renamed copies).           |
+| Type Inference       | Supplying a default value when declaring a parameter automatically sets its type—runtime overrides must match that type.             |
+| Supported Data Types | `bool`, `int64` (integers), `float64` (doubles), `string`, and arrays of those types (`bool[]`, `int64[]`, `float64[]`, `string[]`). |
+
+---
+
+### Using Parameters in Python Nodes (`number_publisher.py`)
+
+Adding parameters to any node follows a **two-step pattern** at the start of `__init__` (before creating publishers, subscribers, services, or timers):
+
+1. **Declare** the parameter with a name and default value: `self.declare_parameter("<name>", <default_value>)`. The default value sets both the fallback value and the parameter's data type.
+2. **Get** the parameter's value: `self.get_parameter("<name>").value`.
+
+> `.value` is a **property** on the `Parameter` object, not a method—do **not** write `.value()`.
+
+#### 1. Declare & Read Parameters in `number_publisher.py`
+
+Update `number_publisher.py` (created in the Topics section) so both `number` (`int`, default `2`) and `timer_period` (`float`, default `1.0`) are configurable at runtime:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_publisher.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import Int64
+
+
+class NumberPublisherNode(Node):
+    def __init__(self):
+        super().__init__("number_publisher")
+        self.declare_parameter("number", 2)
+        self.declare_parameter("timer_period", 1.0)
+        self.number_ = self.get_parameter("number").value
+        self.timer_period_ = self.get_parameter("timer_period").value
+
+        self.number_publisher_ = self.create_publisher(Int64, "number", 10)
+        self.number_timer_ = self.create_timer(self.timer_period_, self.publish_number)
+        self.get_logger().info("Number publisher has been started.")
+
+    def publish_number(self):
+        msg = Int64()
+        msg.data = self.number_
+        self.number_publisher_.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = NumberPublisherNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+#### 2. Verify Defaults & Pass Parameters at Runtime
+
+Build with `--symlink-install`, source, and first run the node with no arguments to confirm the defaults (`2` every `1.0s`):
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_py_pkg --symlink-install
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg number_publisher
+
+# Terminal 2
+ros2 param list
+ros2 topic echo /number
+```
+
+**Expected output (Terminal 2 — `ros2 param list`):**
+
+```text
+/number_publisher:
+  number
+  start_type_description_service
+  timer_period
+  use_sim_time
+```
+
+`start_type_description_service` and `use_sim_time` are created automatically for every ROS 2 node; `number` and `timer_period` are the parameters you declared. `ros2 topic echo /number` prints `data: 2` every `1.0` second.
+
+Stop **Terminal 1** (`Ctrl + C`) and restart it with `--ros-args` (written **once**) followed by one `-p <name>:=<value>` flag per parameter:
+
+```bash
+# Terminal 1 — override both parameters
+ros2 run my_py_pkg number_publisher --ros-args -p number:=3 -p timer_period:=0.5
+```
+
+**Expected output (Terminal 2 — `ros2 topic echo /number`):**
+
+```text
+data: 3
+---
+data: 3
+---
+```
+
+Messages now arrive every `0.5` seconds with `data: 3`.
+
+#### 3. Partial Overrides & Type Validation
+
+You can override a subset of parameters—any omitted parameter keeps its declared default (`timer_period` stays `1.0`):
+
+```bash
+# Terminal 1 — override only `number`
+ros2 run my_py_pkg number_publisher --ros-args -p number:=3
+```
+
+Because `number` was declared with integer `2`, passing a float triggers a type error at startup:
+
+```bash
+ros2 run my_py_pkg number_publisher --ros-args -p number:=3.4
+```
+
+**Expected output:**
+
+```text
+[ERROR] [1700000000.123456789] [rclcpp]: Parameter 'number' of type 'double' expecting type 'integer'
+```
+
+Pass an integer such as `-p number:=7` instead, verify `data: 7` on `/number`, and stop both terminals with `Ctrl + C`.
+
+---
+
+### Using Parameters in C++ Nodes (`number_publisher.cpp`)
+
+Parameters behave identically in `rclcpp`, except `.get_parameter("<name>")` uses typed accessor methods (`.as_int()`, `.as_double()`, `.as_string()`, `.as_bool()`, `.as_integer_array()`) with parentheses instead of Python's `.value` property.
+
+#### 1. Declare & Read Parameters in `number_publisher.cpp`
+
+Update `number_publisher.cpp` (removing `, number_(2)` from the initializer list so `number_` is initialized from the parameter):
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/number_publisher.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/int64.hpp"
+
+using namespace std::chrono_literals;
+
+class NumberPublisherNode : public rclcpp::Node
+{
+public:
+    NumberPublisherNode() : Node("number_publisher")
+    {
+        this->declare_parameter("number", 2);
+        this->declare_parameter("timer_period", 1.0);
+        number_ = this->get_parameter("number").as_int();
+        double timer_period = this->get_parameter("timer_period").as_double();
+
+        number_publisher_ = this->create_publisher<example_interfaces::msg::Int64>("number", 10);
+        number_timer_ = this->create_wall_timer(std::chrono::duration<double>(timer_period),
+                                                std::bind(&NumberPublisherNode::publishNumber, this));
+        RCLCPP_INFO(this->get_logger(), "Number publisher has been started.");
+    }
+
+private:
+    void publishNumber()
+    {
+        auto msg = example_interfaces::msg::Int64();
+        msg.data = number_;
+        number_publisher_->publish(msg);
+    }
+
+    int number_;
+    rclcpp::Publisher<example_interfaces::msg::Int64>::SharedPtr number_publisher_;
+    rclcpp::TimerBase::SharedPtr number_timer_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<NumberPublisherNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+#### 2. Build, Run & Test Undeclared Parameters
+
+Build `my_cpp_pkg`, source, and verify both default and custom parameter runs:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+```bash
+# Terminal 1 — default run (publishes 2 every 1.0s)
+ros2 run my_cpp_pkg number_publisher
+
+# Terminal 2
+ros2 param list
+ros2 topic echo /number
+```
+
+Stop **Terminal 1** (`Ctrl + C`) and test custom runtime values (make sure to include `:=`, not `=`):
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg number_publisher --ros-args -p number:=20 -p timer_period:=3.4
+```
+
+**Expected output (Terminal 2 — `ros2 topic echo /number`):**
+
+```text
+data: 20
+---
+```
+
+If you pass an undeclared or misspelled parameter name at startup, the node still runs and silently ignores it (`ros2 param list` will not show it):
+
+```bash
+ros2 run my_cpp_pkg number_publisher --ros-args -p this_param_does_not_exist:="three"
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+### Experimenting with Parameters in `turtlesim`
+
+Use `ros2 param` to inspect and reconfigure a pre-built node (`turtlesim_node`) without viewing or recompiling its source code.
+
+#### 1. List & Read Existing Parameters
+
+Start `turtlesim_node` in **Terminal 1** and inspect its parameters in **Terminal 2**:
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node
+
+# Terminal 2
+ros2 node list
+ros2 param list
+ros2 param get /turtlesim background_r
+ros2 param get /turtlesim background_g
+ros2 param get /turtlesim background_b
+```
+
+**Expected output (Terminal 2 — `ros2 param list` & `ros2 param get`):**
+
+```text
+/turtlesim:
+  background_b
+  background_g
+  background_r
+  holonomic
+  qos_overrides./parameter_events.publisher.depth
+  ...
+  start_type_description_service
+  use_sim_time
+```
+
+```text
+Integer value is: 69   # background_r
+Integer value is: 86   # background_g
+Integer value is: 255  # background_b
+```
+
+#### 2. Override Background Color at Startup
+
+Stop **Terminal 1** (`Ctrl + C`) and launch `turtlesim_node` with `background_b:=0`, leaving `background_r` and `background_g` at their defaults (`69`, `86`):
+
+```bash
+# Terminal 1
+ros2 run turtlesim turtlesim_node --ros-args -p background_b:=0
+
+# Terminal 2
+ros2 param get /turtlesim background_b
+```
+
+**Expected output (Terminal 2):**
+
+```text
+Integer value is: 0
+```
+
+Stop **Terminal 1** and override multiple RGB channels at once:
+
+```bash
+ros2 run turtlesim turtlesim_node --ros-args -p background_b:=0 -p background_r:=200
+```
+
+#### 3. Inspect Underlying Parameter Services
+
+Every ROS 2 node exposes built-in services for programmatic parameter access from other nodes:
+
+```bash
+# Terminal 2 (while /turtlesim is running)
+ros2 service list
+ros2 service type /turtlesim/list_parameters
+ros2 interface show rcl_interfaces/srv/ListParameters
+ros2 service call /turtlesim/list_parameters rcl_interfaces/srv/ListParameters "{}"
+```
+
+**Expected output (`ros2 service call`):**
+
+```text
+response:
+rcl_interfaces.srv.ListParameters_Response(result=rcl_interfaces.msg.ListParametersResult(names=['background_b', 'background_g', 'background_r', 'holonomic', ...], prefixes=[]))
+```
+
+Stop both terminals with `Ctrl + C`.
+
+---
+
+### Loading Parameters from YAML Files
+
+Passing many `-p` flags on the command line becomes tedious when a node has dozens of parameters or when launching multiple configured nodes. Store parameters in a `.yaml` file and load it with `--params-file`.
+
+> In the Launch Files section, you will package YAML files inside your workspace; for now, storing them in `~/yaml_params/` keeps testing simple.
+
+#### 1. Create a Single-Node YAML Parameter File
+
+Create `~/yaml_params/number_params.yaml`:
+
+```bash
+mkdir -p ~/yaml_params && cd ~/yaml_params
+touch number_params.yaml
+```
+
+Match the exact YAML structure and indentation (**2 spaces** before `ros__parameters:`, **4 spaces** before each parameter):
+
+##### **CREATED** `~/yaml_params/number_params.yaml`
+
+```yaml
+/number_publisher:
+  ros__parameters:
+    number: 5
+    timer_period: 0.7
+```
+
+Run `number_publisher` with `--params-file` and verify both the published value and rate (`1 / 0.7s ≈ 1.43 Hz`):
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg number_publisher --ros-args --params-file ~/yaml_params/number_params.yaml
+
+# Terminal 2
+ros2 topic echo /number
+ros2 topic hz /number
+```
+
+**Expected output (Terminal 2):**
+
+```text
+data: 5
+---
+```
+
+```text
+average rate: 1.429
+```
+
+Stop **Terminal 1** (`Ctrl + C`).
+
+#### 2. Configure Multiple Nodes in One YAML File
+
+Update `~/yaml_params/number_params.yaml` to hold separate configurations for `/number_publisher1` and `/number_publisher2`:
+
+##### **UPDATED** `~/yaml_params/number_params.yaml`
+
+```yaml
+/number_publisher1:
+  ros__parameters:
+    number: 5
+    timer_period: 0.7
+
+/number_publisher2:
+  ros__parameters:
+    number: 3
+    timer_period: 1.0
+```
+
+First test running `number_publisher` **without** renaming it:
+
+```bash
+ros2 run my_py_pkg number_publisher --ros-args --params-file ~/yaml_params/number_params.yaml
+```
+
+Because `/number_publisher` does not match `/number_publisher1` or `/number_publisher2` in the YAML file, both blocks are ignored and the node falls back to its defaults (`2` every `1.0s`).
+
+Now remap each node's name (`-r __node:=...`) to match its YAML block—even across Python and C++ executables—and echo `/number` in **Terminal 3**:
+
+```bash
+# Terminal 1 (Python node -> /number_publisher1)
+ros2 run my_py_pkg number_publisher --ros-args -r __node:=number_publisher1 --params-file ~/yaml_params/number_params.yaml
+
+# Terminal 2 (C++ node -> /number_publisher2)
+ros2 run my_cpp_pkg number_publisher --ros-args -r __node:=number_publisher2 --params-file ~/yaml_params/number_params.yaml
+
+# Terminal 3
+ros2 topic echo /number
+```
+
+**Expected output (Terminal 3):**
+
+```text
+data: 5
+---
+data: 3
+---
+data: 5
+---
+```
+
+Stop all terminals with `Ctrl + C`.
+
+---
+
+### Activity: Add Parameters to `robot_news_station` & `led_panel`
+
+Apply parameters (CLI and YAML) to two existing nodes across Python and C++:
+
+- **`robot_news_station`:** Declare `robot_name` (`string`, default `"C3PO"` in Python / `"R2D2"` in C++) so each station instance can broadcast under a custom name.
+- **`led_panel`:** Declare `led_states` (`int64[]`, default `[0, 0, 0]`) so the panel size and initial LED states are configurable at runtime and via a YAML file (`led_config.yaml`).
+
+#### 1. Add `robot_name` Parameter to `robot_news_station` (Python & C++)
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/robot_news_station.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from example_interfaces.msg import String
+
+
+class RobotNewsStationNode(Node):
+    def __init__(self):
+        super().__init__("robot_news_station")
+        self.declare_parameter("robot_name", "C3PO")
+        self.robot_name_ = self.get_parameter("robot_name").value
+        self.publisher_ = self.create_publisher(String, "robot_news", 10)
+        self.timer_ = self.create_timer(0.5, self.publish_news)
+        self.get_logger().info("Robot News Station has been started.")
+
+    def publish_news(self):
+        msg = String()
+        msg.data = "Hi, this is " + self.robot_name_ + " from the robot news station."
+        self.publisher_.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = RobotNewsStationNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Verify the default parameter value, CLI string overrides (quote strings containing spaces), and independent per-node parameters when running two renamed instances:
+
+```bash
+# Step 1: Test default parameter
+# Terminal 1
+ros2 run my_py_pkg robot_news_station
+
+# Terminal 2
+ros2 param list
+ros2 param get /robot_news_station robot_name
+ros2 topic echo /robot_news
+```
+
+**Expected output (Terminal 2):**
+
+```text
+String value is: C3PO
+```
+
+```text
+data: Hi, this is C3PO from the robot news station.
+---
+```
+
+Stop **Terminal 1** (`Ctrl + C`), test a quoted string with spaces, and then launch two stations simultaneously:
+
+```bash
+# Step 2: Test string with spaces
+ros2 run my_py_pkg robot_news_station --ros-args -p robot_name:="The Robot"
+```
+
+```bash
+# Step 3: Two independent instances (remapping + parameters)
+# Terminal 1
+ros2 run my_py_pkg robot_news_station --ros-args -r __node:=station_1 -p robot_name:="The Robot"
+
+# Terminal 2
+ros2 run my_py_pkg robot_news_station --ros-args -r __node:=station_2 -p robot_name:=R2D2
+
+# Terminal 3
+ros2 param list
+ros2 param get /station_1 robot_name
+ros2 param get /station_2 robot_name
+ros2 topic echo /robot_news
+```
+
+`/station_1` and `/station_2` each hold their own `robot_name` parameter value and both publish to `/robot_news`. Stop all terminals with `Ctrl + C`.
+
+Update the C++ equivalent in `~/ros2_ws/src/my_cpp_pkg/src/robot_news_station.cpp`:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/robot_news_station.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/string.hpp"
+
+using namespace std::chrono_literals;
+
+class RobotNewsStationNode : public rclcpp::Node
+{
+public:
+    RobotNewsStationNode() : Node("robot_news_station")
+    {
+        this->declare_parameter("robot_name", "R2D2");
+        robot_name_ = this->get_parameter("robot_name").as_string();
+        publisher_ = this->create_publisher<example_interfaces::msg::String>("robot_news", 10);
+        timer_ = this->create_wall_timer(0.5s, std::bind(&RobotNewsStationNode::publishNews, this));
+        RCLCPP_INFO(this->get_logger(), "Robot News Station has been started");
+    }
+
+private:
+    void publishNews()
+    {
+        auto msg = example_interfaces::msg::String();
+        msg.data = std::string("Hi, this is ") + robot_name_ + std::string(" from the robot news station.");
+        publisher_->publish(msg);
+    }
+
+    std::string robot_name_;
+    rclcpp::Publisher<example_interfaces::msg::String>::SharedPtr publisher_;
+    rclcpp::TimerBase::SharedPtr timer_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<RobotNewsStationNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+Build and test the C++ node with a runtime `robot_name`:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+ros2 run my_cpp_pkg robot_news_station --ros-args -p robot_name:=BB8
+```
+
+Stop with `Ctrl + C`.
+
+#### 2. Add `led_states` Array Parameter to `led_panel` (Python & C++) & YAML Config
+
+Update `led_panel.py` so `led_states_` is declared as an integer array parameter (default `[0, 0, 0]`). Because `callback_set_led` already checks `len(self.led_states_)`, resizing the panel via parameters works automatically.
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/led_panel.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from my_robot_interfaces.msg import LedStateArray
+from my_robot_interfaces.srv import SetLed
+
+
+class LEDPanelNode(Node):
+    def __init__(self):
+        super().__init__("led_panel")
+        self.declare_parameter("led_states", [0, 0, 0])
+        self.led_states_ = self.get_parameter("led_states").value
+        self.led_states_pub_ = self.create_publisher(
+            LedStateArray, "led_panel_state", 10)
+        self.led_states_timer_ = self.create_timer(
+            5.0, self.publish_led_states)
+        self.set_led_service_ = self.create_service(
+            SetLed, "set_led", self.callback_set_led)
+        self.get_logger().info("LED panel node has been started.")
+
+    def publish_led_states(self):
+        msg = LedStateArray()
+        msg.led_states = self.led_states_
+        self.led_states_pub_.publish(msg)
+
+    def callback_set_led(self, request: SetLed.Request, response: SetLed.Response):
+        led_number = request.led_number
+        state = request.state
+
+        if led_number >= len(self.led_states_) or led_number < 0:
+            response.success = False
+            return response
+
+        if state not in [0, 1]:
+            response.success = False
+            return response
+
+        self.led_states_[led_number] = state
+        self.publish_led_states()
+        response.success = True
+        return response
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = LEDPanelNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Test defaults first, then pass a 5-LED array from the CLI (arrays with spaces must be wrapped in quotes):
+
+```bash
+# Step 1: Verify defaults
+# Terminal 1
+ros2 run my_py_pkg led_panel
+
+# Terminal 2
+ros2 param list
+ros2 param get /led_panel led_states
+ros2 topic echo /led_panel_state
+```
+
+**Expected output (Terminal 2 — `ros2 param get`):**
+
+```text
+Integer values are: [0, 0, 0]
+```
+
+```bash
+# Step 2: Override with 5 LEDs (quote the array)
+# Terminal 1
+ros2 run my_py_pkg led_panel --ros-args -p led_states:="[0, 0, 0, 0, 0]"
+
+# Terminal 2
+ros2 topic echo /led_panel_state
+```
+
+**Expected output (Terminal 2):**
+
+```text
+led_states:
+- 0
+- 0
+- 0
+- 0
+- 0
+---
+```
+
+> **Parameter validation:** Passing `[0, 0, 7]` succeeds unless you explicitly validate parameter contents after `get_parameter(...)`—unlike service requests, declared parameters accept any value matching the declared type (`int64[]`) by default.
+
+Create `~/yaml_params/led_config.yaml` to configure a 4-LED panel via YAML:
+
+```bash
+cd ~/yaml_params
+touch led_config.yaml
+```
+
+##### **CREATED** `~/yaml_params/led_config.yaml`
+
+```yaml
+/led_panel:
+  ros__parameters:
+    led_states: [0, 0, 0, 0]
+```
+
+Load `led_config.yaml` at startup and verify:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg led_panel --ros-args --params-file ~/yaml_params/led_config.yaml
+
+# Terminal 2
+ros2 param get /led_panel led_states
+ros2 topic echo /led_panel_state
+```
+
+**Expected output (Terminal 2):**
+
+```text
+Integer values are: [0, 0, 0, 0]
+```
+
+Stop both terminals with `Ctrl + C`.
+
+Update the C++ equivalent in `~/ros2_ws/src/my_cpp_pkg/src/led_panel.cpp` using `std::vector<int64_t>{0, 0, 0}` and `.as_integer_array()`:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/led_panel.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "my_robot_interfaces/msg/led_state_array.hpp"
+#include "my_robot_interfaces/srv/set_led.hpp"
+
+using namespace std::chrono_literals;
+using namespace std::placeholders;
+
+class LedPanelNode : public rclcpp::Node
+{
+public:
+    LedPanelNode() : Node("led_panel")
+    {
+        this->declare_parameter("led_states", std::vector<int64_t>{0, 0, 0});
+        led_states_ = this->get_parameter("led_states").as_integer_array();
+        led_states_publisher_ =
+            this->create_publisher<my_robot_interfaces::msg::LedStateArray>("led_panel_state", 10);
+        led_states_timer_ =
+            this->create_wall_timer(5s, std::bind(&LedPanelNode::publishLedStates, this));
+        set_led_service_ = this->create_service<my_robot_interfaces::srv::SetLed>(
+            "set_led",
+            std::bind(&LedPanelNode::callbackSetLed, this, _1, _2));
+        RCLCPP_INFO(this->get_logger(), "Led panel node has been started");
+    }
+
+private:
+    void publishLedStates()
+    {
+        auto msg = my_robot_interfaces::msg::LedStateArray();
+        msg.led_states = led_states_;
+        led_states_publisher_->publish(msg);
+    }
+
+    void callbackSetLed(const my_robot_interfaces::srv::SetLed::Request::SharedPtr request,
+                        const my_robot_interfaces::srv::SetLed::Response::SharedPtr response)
+    {
+        int64_t led_number = request->led_number;
+        int64_t state = request->state;
+
+        if (led_number >= (int64_t)led_states_.size() || led_number < 0)
+        {
+            response->success = false;
+            return;
+        }
+
+        if (state != 0 && state != 1)
+        {
+            response->success = false;
+            return;
+        }
+
+        led_states_.at(led_number) = state;
+        response->success = true;
+        publishLedStates();
+    }
+
+    std::vector<int64_t> led_states_;
+
+    rclcpp::Publisher<my_robot_interfaces::msg::LedStateArray>::SharedPtr led_states_publisher_;
+    rclcpp::TimerBase::SharedPtr led_states_timer_;
+    rclcpp::Service<my_robot_interfaces::srv::SetLed>::SharedPtr set_led_service_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<LedPanelNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+Build and verify the C++ node with `led_config.yaml`:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+ros2 run my_cpp_pkg led_panel --ros-args --params-file ~/yaml_params/led_config.yaml
+```
+
+Stop with `Ctrl + C`.
+
+---
+
+### Runtime Parameter Callbacks (`add_post_set_parameters_callback`)
+
+#### 1. The Problem with `ros2 param set` Alone
+
+You can modify a running node's parameter from the CLI with `ros2 param set`:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg number_publisher
+
+# Terminal 2
+ros2 param get /number_publisher number
+ros2 topic echo /number
+
+# Terminal 3
+ros2 param set /number_publisher number 4
+ros2 param get /number_publisher number
+```
+
+**Expected output (Terminal 3):**
+
+```text
+Set parameter successful
+Integer value is: 4
+```
+
+Even though `ros2 param get` now reports `4`, **Terminal 2** (`ros2 topic echo /number`) continues printing `data: 2`! Because `self.number_` was only read once inside `__init__`, the node has no callback reacting to parameter updates while spinning. Stop all terminals with `Ctrl + C`.
+
+#### 2. Add a Parameter Callback in Python (`number_publisher.py` — Final Code)
+
+Import `Parameter` from `rclpy.parameter`, register `self.add_post_set_parameters_callback(self.parameters_callback)` in `__init__`, and update `self.number_` inside `parameters_callback`:
+
+##### **UPDATED** `~/ros2_ws/src/my_py_pkg/my_py_pkg/number_publisher.py`
+
+```python
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from example_interfaces.msg import Int64
+
+
+class NumberPublisherNode(Node):
+    def __init__(self):
+        super().__init__("number_publisher")
+        self.declare_parameter("number", 2)
+        self.declare_parameter("timer_period", 1.0)
+        self.number_ = self.get_parameter("number").value
+        self.timer_period_ = self.get_parameter("timer_period").value
+        self.add_post_set_parameters_callback(self.parameters_callback)
+
+        self.number_publisher_ = self.create_publisher(Int64, "number", 10)
+        self.number_timer_ = self.create_timer(self.timer_period_, self.publish_number)
+        self.get_logger().info("Number publisher has been started.")
+
+    def publish_number(self):
+        msg = Int64()
+        msg.data = self.number_
+        self.number_publisher_.publish(msg)
+
+    def parameters_callback(self, params: list[Parameter]):
+        for param in params:
+            if param.name == "number":
+                self.number_ = param.value
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = NumberPublisherNode()
+    rclpy.spin(node)
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
+```
+
+Re-run the live update test:
+
+```bash
+# Terminal 1
+ros2 run my_py_pkg number_publisher
+
+# Terminal 2
+ros2 topic echo /number
+
+# Terminal 3
+ros2 param set /number_publisher number 4
+```
+
+**Expected output (Terminal 2 — updates immediately after `ros2 param set`):**
+
+```text
+data: 2
+---
+data: 4
+---
+data: 4
+---
+```
+
+> **When to use callbacks:** Parameter callbacks are optional—most nodes only read parameters at startup. Also note that some parameters require extra teardown/setup logic when updated live (e.g., changing `timer_period` would require canceling and recreating `self.number_timer_`, and changing a hardware device path would require closing and reopening the connection). Another node can also trigger updates programmatically by calling `/number_publisher/set_parameters` with a service client.
+
+Stop all terminals with `Ctrl + C`.
+
+#### 3. Add a Parameter Callback in C++ (`number_publisher.cpp` — Final Code)
+
+In `rclcpp`, store the returned `PostSetParametersCallbackHandle::SharedPtr` as a class member (`param_callback_handle_`) so the callback registration stays alive for the lifetime of the node:
+
+##### **UPDATED** `~/ros2_ws/src/my_cpp_pkg/src/number_publisher.cpp`
+
+```cpp
+#include "rclcpp/rclcpp.hpp"
+#include "example_interfaces/msg/int64.hpp"
+
+using namespace std::chrono_literals;
+using namespace std::placeholders;
+
+class NumberPublisherNode : public rclcpp::Node
+{
+public:
+    NumberPublisherNode() : Node("number_publisher")
+    {
+        this->declare_parameter("number", 2);
+        this->declare_parameter("timer_period", 1.0);
+        number_ = this->get_parameter("number").as_int();
+        double timer_period = this->get_parameter("timer_period").as_double();
+
+        param_callback_handle_ = this->add_post_set_parameters_callback(
+            std::bind(&NumberPublisherNode::parametersCallback, this, _1));
+
+        number_publisher_ = this->create_publisher<example_interfaces::msg::Int64>("number", 10);
+        number_timer_ = this->create_wall_timer(std::chrono::duration<double>(timer_period),
+                                                std::bind(&NumberPublisherNode::publishNumber, this));
+        RCLCPP_INFO(this->get_logger(), "Number publisher has been started.");
+    }
+
+private:
+    void publishNumber()
+    {
+        auto msg = example_interfaces::msg::Int64();
+        msg.data = number_;
+        number_publisher_->publish(msg);
+    }
+
+    void parametersCallback(const std::vector<rclcpp::Parameter> & parameters)
+    {
+        for (const auto &param: parameters) {
+            if (param.get_name() == "number") {
+                number_ = param.as_int();
+            }
+        }
+    }
+
+    int number_;
+    rclcpp::Publisher<example_interfaces::msg::Int64>::SharedPtr number_publisher_;
+    rclcpp::TimerBase::SharedPtr number_timer_;
+    PostSetParametersCallbackHandle::SharedPtr param_callback_handle_;
+};
+
+int main(int argc, char **argv)
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<NumberPublisherNode>();
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
+```
+
+Build `my_cpp_pkg`, source, and verify live `ros2 param set` updates:
+
+```bash
+cd ~/ros2_ws
+colcon build --packages-select my_cpp_pkg
+source install/setup.bash
+```
+
+```bash
+# Terminal 1
+ros2 run my_cpp_pkg number_publisher
+
+# Terminal 2
+ros2 topic echo /number
+
+# Terminal 3
+ros2 param set /number_publisher number 4
 ```
 
 Stop all terminals with `Ctrl + C`.
